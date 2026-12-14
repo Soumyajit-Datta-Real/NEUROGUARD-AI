@@ -95,6 +95,9 @@ cp ../.env.example .env
 ./.venv/Scripts/python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
+The backend reads `backend/.env` only. It ignores `VITE_*` variables, and the
+frontend never reads this file.
+
 Open <http://127.0.0.1:8000/api/docs> for the API reference and
 <http://127.0.0.1:8000/api/v1/health> for the health check.
 
@@ -103,11 +106,16 @@ Open <http://127.0.0.1:8000/api/docs> for the API reference and
 ```bash
 cd frontend
 npm install
+cp .env.example .env
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>. The frontend reads `VITE_API_BASE_URL` and falls
-back to `http://127.0.0.1:8000/api/v1`.
+Open <http://127.0.0.1:5173>.
+
+Vite reads `VITE_API_BASE_URL` from `frontend/.env` only. It does not read
+`backend/.env`. If `frontend/.env` is missing, the app uses
+`http://127.0.0.1:8000/api/v1`. Set this value when the API runs on another
+host or port.
 
 ### Database
 
