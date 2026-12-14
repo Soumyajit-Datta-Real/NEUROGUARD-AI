@@ -2,6 +2,8 @@
 
 **Decoding Brain Signals. Explaining Neural Patterns.**
 
+AI-powered neurological research and EEG analysis platform.
+
 An experimental research platform for EEG signal analysis, AI-assisted candidate
 event detection and explainable model output. The planned core is **QEEI**
 (Quality-Aware Explainable EEG Intelligence): event detection, signal-quality
