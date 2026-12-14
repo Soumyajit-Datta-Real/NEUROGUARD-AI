@@ -31,6 +31,7 @@ export function Overview() {
   const health = useApi(api.health);
   const info = useApi(api.systemInfo);
   const models = useApi(api.models);
+  const recordings = useApi(api.recordings.list);
 
   const activeModel = models.data?.models.find(
     (m) => m.model_name === models.data?.active_model_id,
@@ -63,8 +64,14 @@ export function Overview() {
         />
         <Tile
           label="Recordings"
-          value="not implemented"
-          hint="Upload and storage arrive in the EEG ingestion step"
+          value={
+            recordings.data ? String(recordings.data.total) : "..."
+          }
+          hint={
+            recordings.error
+              ? "Backend did not return the recording list"
+              : "Stored on this machine, not used for training"
+          }
         />
         <Tile
           label="Python runtime"
@@ -164,8 +171,8 @@ export function Overview() {
         <ul className="grid gap-x-8 gap-y-2 text-sm md:grid-cols-2">
           {[
             ["Project skeleton, API and design system", "ready"],
-            ["EEG upload and EDF parsing", "next"],
-            ["Signal processing and segmentation", "planned"],
+            ["EEG upload, checksum storage and EDF parsing", "ready"],
+            ["Signal processing and segmentation", "next"],
             ["CHB-MIT preparation and patient-wise splits", "planned"],
             ["Model training and evaluation", "planned"],
             ["Inference and explainability", "planned"],

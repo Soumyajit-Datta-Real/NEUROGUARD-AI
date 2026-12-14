@@ -87,6 +87,7 @@ def system_info() -> SystemInfoResponse:
         environment=settings.environment,
         python_version=platform.python_version(),
         api_prefix=settings.api_v1_prefix,
+        max_upload_mb=settings.max_upload_mb,
         paths={
             "data": str(settings.resolve(settings.data_dir)),
             "uploads": str(settings.resolve(settings.upload_dir)),
@@ -94,8 +95,8 @@ def system_info() -> SystemInfoResponse:
             "reports": str(settings.resolve(settings.report_dir)),
         },
         features={
-            "eeg_upload": False,
-            "eeg_workstation": False,
+            "eeg_upload": True,
+            "eeg_workstation": True,
             "ai_inference": False,
             "explainability": False,
             "report_generation": False,

@@ -21,8 +21,8 @@ export type NavItem = {
 
 export const NAV_ITEMS: NavItem[] = [
   { path: "/", label: "Overview", icon: LayoutDashboard, ready: true },
-  { path: "/workstation", label: "EEG Workstation", icon: Waves, ready: false },
-  { path: "/upload", label: "Upload Recordings", icon: FilePlus2, ready: false },
+  { path: "/workstation", label: "EEG Workstation", icon: Waves, ready: true },
+  { path: "/upload", label: "Upload Recordings", icon: FilePlus2, ready: true },
   { path: "/analysis", label: "AI Analysis", icon: Activity, ready: false },
   { path: "/analytics", label: "Research Analytics", icon: BarChart3, ready: false },
   { path: "/models", label: "Model Laboratory", icon: Brain, ready: false },

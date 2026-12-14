@@ -28,5 +28,6 @@ class SystemInfoResponse(BaseModel):
     environment: str
     python_version: str
     api_prefix: str
+    max_upload_mb: int
     paths: dict[str, str]
     features: dict[str, bool]

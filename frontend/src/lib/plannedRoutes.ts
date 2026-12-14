@@ -12,40 +12,6 @@ export type PlannedRoute = {
 
 export const plannedRoutes: PlannedRoute[] = [
   {
-    path: "/workstation",
-    page: {
-      title: "EEG Workstation",
-      description:
-        "Multi-channel waveform viewer with time navigation, event overlays and attribution.",
-      summary:
-        "The workstation needs real EEG data from an uploaded recording. The upload and parsing pipeline comes first.",
-      missing: [
-        "EDF/EDF+ parsing with MNE and channel mapping",
-        "Window and channel API for the viewer",
-        "Plotly multi-channel time-series component",
-        "Candidate event and annotation overlays",
-        "Attribution heat strip under each channel",
-      ],
-    },
-  },
-  {
-    path: "/upload",
-    page: {
-      title: "Upload Recordings",
-      description:
-        "Drag-and-drop EEG upload with validation, metadata preview and provenance.",
-      summary:
-        "File validation, storage and metadata extraction are the next step in the build.",
-      missing: [
-        "POST /api/v1/eeg/upload with size and extension checks",
-        "SHA-256 checksum and private storage path",
-        "MNE metadata extraction: sampling rate, channels, duration",
-        "Recording table and processing status",
-        "Malformed-file and unsupported-format errors",
-      ],
-    },
-  },
-  {
     path: "/analysis",
     page: {
       title: "AI Analysis",
