@@ -5,6 +5,8 @@
 torch>=2.5
 scikit-learn>=1.4
 xgboost>=2.1
+# Downloads the Kaggle mental-arithmetic EEG CSV copy (Step 4, second dataset).
+kagglehub>=0.3
 matplotlib>=3.9
 reportlab>=4.2
 plotly>=5.24

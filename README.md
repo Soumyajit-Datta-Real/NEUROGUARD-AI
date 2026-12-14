@@ -24,7 +24,7 @@ Nothing below is claimed until it runs on real data.
 | 1 | Project skeleton, FastAPI app, database layer, React design system | **done** |
 | 2 | EEG upload, checksum storage and EDF/EDF+ parsing with MNE | **done** |
 | 3 | Signal processing, window segmentation and the workstation viewer | **done** |
-| 4 | CHB-MIT preparation, patient-wise splits, model training | planned |
+| 4 | Dataset preparation, subject-wise splits, model training | in progress: features exported, models next |
 | 5 | Inference endpoint and background jobs | planned |
 | 6 | Explainability, uncertainty and quality modules | planned |
 | 7 | EEG workstation and AI analysis pages | planned |
@@ -35,6 +35,10 @@ Nothing below is claimed until it runs on real data.
 The interface shows a "module not built yet" notice for every page that has no
 working backend behind it. There are no sample recordings, example metrics or
 placeholder predictions anywhere in the app.
+
+The Step 4 plan is in [`docs/step4-plan.md`](docs/step4-plan.md). It covers the
+EEGMMIDB download, the label mapping, the subject-wise split, the model choices
+and the scikit-learn decision.
 
 ## What runs today
 
@@ -120,6 +124,153 @@ Everything else is listed as planned, in the app and in this table.
 - The last processing settings and the window count are saved in the recording
   metadata. The file checksum is unchanged.
 
+## EEGMMIDB download and annotations
+
+The Step 4 dataset is EEGMMIDB. The downloader checks every file against the
+published `SHA256SUMS.txt` and writes `manifest.json` in the dataset folder.
+
+```bash
+cd backend
+# A subset for development
+./.venv/Scripts/python.exe -m app.datasets.eegmmidb --subjects 1 --runs 4,6
+# All 109 subjects, about 3.4 GB
+./.venv/Scripts/python.exe -m app.datasets.eegmmidb --all
+# Re-check the local files against the manifest
+./.venv/Scripts/python.exe -m app.datasets.eegmmidb --verify-only
+```
+
+- The folder defaults to `backend/data/eegmmidb` and is git-ignored. No
+  recording is committed.
+- A file that already matches its checksum is not downloaded again.
+- A checksum mismatch deletes the partial file and stops with an error.
+- The manifest records path, subject, run, task, size, SHA-256 and the
+  verification result.
+- Annotation codes come from the EDF+ annotation channel, read with MNE.
+  `T1` and `T2` mean different actions in different runs:
+
+| Runs | `T1` | `T2` |
+| --- | --- | --- |
+| 3, 4, 7, 8, 11, 12 | left fist | right fist |
+| 5, 6, 9, 10, 13, 14 | both fists | both feet |
+
+Odd runs are real movement and even runs are imagined movement. Runs 1 and 2 are
+baseline recordings and have no task labels.
+
+## Mental-arithmetic EEG (second dataset)
+
+The Kaggle dataset `amananandrai/complete-eeg-dataset` is a CSV copy of
+PhysioNet's "EEG During Mental Arithmetic Tasks" (eegmat). It adds a different
+task to the project: rest against mental arithmetic.
+
+```bash
+cd backend
+./.venv/Scripts/python.exe -m app.datasets.eegmat              # download with kagglehub
+./.venv/Scripts/python.exe -m app.datasets.eegmat --inspect 0  # one subject
+./.venv/Scripts/python.exe -m app.datasets.eegmat --verify-only
+```
+
+What the copy holds:
+
+- 36 CSV files, `s00.csv` to `s35.csv`, one per subject, 160 MB in total.
+- 19 columns in a fixed order (`Fp1` to `Pz`), no header row, 500 Hz, about 62 s.
+- The manifest `data/eegmat/manifest.json` records the SHA-256, size and row
+  count of every file. A changed file fails the checksum before it is loaded.
+
+Limits you must know:
+
+- The Kaggle copy has **no label column**. It cannot train a supervised model by
+  itself. It can support pretraining, feature statistics or quality work.
+- The Kaggle page states **no license**. The original PhysioNet eegmat dataset is
+  under the ODC Attribution License 1.0 and has labelled recordings: `_1` is
+  rest, `_2` is the mental-arithmetic task. Use those files when labels are
+  needed.
+
+## Labelled eegmat files and feature export
+
+The labelled PhysioNet eegmat recordings are downloaded as well: 72 EDF files,
+183 MB, one rest file (`_1`) and one task file (`_2`) per subject.
+
+```bash
+cd backend
+./.venv/Scripts/python.exe -m app.datasets.eegmat_labelled
+./.venv/Scripts/python.exe -m app.datasets.eegmat_labelled --verify-only
+```
+
+Epoch and feature export:
+
+```bash
+./.venv/Scripts/python.exe -m app.ml.export eegmmidb --subjects 1 --runs 4,6
+./.venv/Scripts/python.exe -m app.ml.export eegmat
+```
+
+Rules:
+
+- The recording is filtered before epoching: band-pass 1-40 Hz for EEGMMIDB and
+  0.5-45 Hz for eegmat, with a 60 Hz or 50 Hz notch.
+- EEGMMIDB epochs start 0.5 s after each `T1`/`T2` cue and last 3 s.
+- eegmat windows are 3 s with 50% overlap, because those files have no cues.
+- An epoch is rejected when a channel is flat (below 0.05 µV) or when the
+  peak-to-peak amplitude is too high: 500 µV for EEGMMIDB, 150 µV for eegmat.
+  Every rejection is counted with its reason in `meta.json`.
+- Features are Welch band powers per channel for delta, theta, alpha, beta and
+  gamma. EEGMMIDB gives 64 x 5 values per epoch, eegmat 19 x 5.
+- Output is `features.npz` (X, y, subjects, groups, onsets, channels, bands) and
+  `meta.json`. EEGMMIDB also writes `split.json` with a subject-wise 87/11/11
+  split.
+- Features are built only from files that match their manifest checksums.
+
+Measured here:
+
+- EEGMMIDB subject S001, runs 4 and 6, gives 25 epochs after 5 rejections, with
+  all four labels present (64 channels).
+- eegmat gives 5,536 epochs: 4,144 rest and 1,392 task (19 channels). The rest
+  class is about three times larger, so training must report balanced accuracy
+  or use class weights.
+
+The EDF files store 21 signals. Only the 19 documented EEG channels are loaded;
+the `A2-A1` reference and the ECG signal are dropped, because an ECG channel is
+not EEG.
+
+## Metrics and the baseline model
+
+`app/ml/metrics.py` replaces the blocked scikit-learn metrics with NumPy code:
+accuracy, balanced accuracy, per-class precision/recall/F1, macro and weighted
+F1, ROC AUC (binary and one-vs-rest), confusion matrix and bootstrap confidence
+intervals. The tests check the values by hand.
+
+The baseline is a PyTorch logistic regression on the exported band powers:
+
+```bash
+cd backend
+./.venv/Scripts/python.exe -m app.ml.baseline --features data/features/eegmat --output models/baseline-eegmat
+./.venv/Scripts/python.exe -m app.ml.baseline --features data/features/eegmmidb --output models/baseline-eegmmidb
+```
+
+Rules:
+
+- The feature scaler uses training subjects only.
+- Validation picks the best epoch. The test partition is scored once, with that
+  checkpoint.
+- Test metrics come only from held-out subjects.
+- The split file lists only the subjects that have epochs in the feature file.
+- A run writes `model.pt`, `metrics.json` and `split.json` under
+  `backend/models`, which is git-ignored.
+- A checkpoint with too few test epochs is a pipeline check, not a result. The
+  number of test epochs is in `metrics.json`.
+
+Measured on this machine (logistic regression on band powers):
+
+| Dataset | Train / val / test epochs | Test accuracy | Balanced accuracy | Macro F1 | AUC | 95% CI |
+| --- | --- | --- | --- | --- | --- | --- |
+| eegmat rest vs task | 4,499 / 579 / 458 | 0.854 | 0.843 | 0.812 | 0.911 | 0.823-0.886 |
+| EEGMMIDB, 4 classes | 531 / 62 / 54 | 0.370 | 0.363 | 0.366 | 0.610 | 0.241-0.500 |
+
+The EEGMMIDB split covers 29 of the 30 downloaded subjects. Five files lost all
+15 cues to the 500 µV amplitude rule, and subject S022 had no epoch left, so it
+is not in the split. The baseline sits near chance (0.25 for four classes).
+Cross-subject motor imagery with band-power features is hard. The measured value
+is reported as it is; the model is not usable for that task yet.
+
 ## Tests
 
 ```bash
@@ -132,7 +283,16 @@ send it through the API. They cover metadata, checksum, channel list, delete,
 unsupported type, malformed EDF, size limit, unsafe filename, CSV with and
 without a rate, and empty files. The processing tests cover the signal view,
 channel and range selection, filter limits, notch reporting, segmentation with
-band powers and the saved processing status.
+band powers and the saved processing status. The dataset tests cover checksum
+verification, the manifest, re-download rules, mismatch cleanup and the `T1`/`T2`
+label mapping. Tests that need real recordings use `backend/data/eegmmidb` and
+skip when it is empty. The mental-arithmetic tests cover the CSV import, the
+channel order, the missing-label note, the checksum check and the manifest
+re-verification against the local copy in `backend/data/eegmat`. The labelled
+files, the feature maths, the artifact limits, the subject split and both
+feature exports have their own tests. The metric tests use hand-computed values,
+and the baseline test trains a small synthetic model, reloads the checkpoint and
+reproduces the reported accuracy.
 
 ## Architecture
 
@@ -144,6 +304,8 @@ Neuroguard AI/
       core/            Settings and logging
       db/              Engine, session, ORM models
       eeg/             Upload storage, EDF/CSV header reader, service
+      datasets/        Downloaders, checksums, annotation and label readers
+      ml/              Epoching, band-power features, subject split, export
       processing/      Filters, normalisation, Welch features, segmentation
       schemas/         Pydantic response models
       main.py          App factory, CORS, lifespan
@@ -226,8 +388,23 @@ reverted without a Windows reset).
 
 ## Datasets
 
-- **CHB-MIT Scalp EEG** - <https://physionet.org/content/chbmit/1.0.0/>. The
-  planned primary dataset. Not downloaded yet.
+- **EEGMMIDB (EEG Motor Movement/Imagery Dataset)** -
+  <https://physionet.org/content/eegmmidb/1.0.0/>. The chosen Step 4 training
+  dataset: 109 subjects, 64 channels at 160 Hz, EDF+ with `T0`/`T1`/`T2` task
+  annotations, 3.4 GB, ODC Attribution License 1.0. It has no seizures, so a
+  model trained on it predicts motor-imagery task classes, not seizures. Not
+  downloaded yet.
+- **Kaggle complete EEG dataset (eegmat CSV copy)** -
+  <https://www.kaggle.com/datasets/amananandrai/complete-eeg-dataset>. 36
+  subjects, 19 channels at 500 Hz, 160 MB, no labels in the files, no license
+  stated. The original labelled rest/task recordings are on PhysioNet:
+  <https://physionet.org/content/eegmat/1.0.0/> (ODC Attribution 1.0).
+- **PhysioNet eegmat, labelled EDF files** -
+  <https://physionet.org/content/eegmat/1.0.0/>. 72 recordings (rest and task)
+  under the ODC Attribution License 1.0. The label source for the second
+  dataset.
+- **CHB-MIT Scalp EEG** - <https://physionet.org/content/chbmit/1.0.0/>. Kept for
+  future seizure-event detection, which EEGMMIDB cannot support.
 - Future corpora (TUSZ, TUEV, TUAB, TUAR) are listed on the Dataset Information
   page. Each has its own license, montage and annotation protocol. They are never
   merged without documenting the differences.

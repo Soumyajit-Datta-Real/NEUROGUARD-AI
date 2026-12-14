@@ -18,6 +18,10 @@ models/*.joblib
 models/*.json
 !models/.gitkeep
 
+# Trained baseline runs (checkpoints, metrics, splits)
+backend/models/*
+!backend/models/.gitkeep
+
 # Reports
 reports/*.pdf
 reports/*.png

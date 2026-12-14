@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -129,6 +130,36 @@ def test_segmentation_stores_processing_summary(client: TestClient, tmp_path: Pa
     # The stored file is not touched by processing.
     stored = client.get(f"{API}/{recording_id}").json()["storage_location"]
     assert stored.endswith(".edf")
+
+
+def test_processing_leaves_the_stored_file_unchanged(
+    client: TestClient, tmp_path: Path, upload_root: Path
+) -> None:
+    """Viewing and segmentation must not write to the stored file."""
+    recording_id = _upload(client, tmp_path)
+    detail = client.get(f"{API}/{recording_id}").json()
+    stored = upload_root / detail["storage_location"]
+
+    def fingerprint() -> tuple[int, str, int]:
+        stat = stored.stat()
+        digest = hashlib.sha256(stored.read_bytes()).hexdigest()
+        return (stat.st_size, digest, stat.st_mtime_ns)
+
+    before = fingerprint()
+    signal = client.get(
+        f"{API}/{recording_id}/signal",
+        params={"duration_seconds": 2, "normalisation": "zscore", "notch_freq": 50},
+    )
+    assert signal.status_code == 200, signal.text
+    segment = client.post(
+        f"{API}/{recording_id}/segment", json={"window_seconds": 1.0, "overlap": 0.5}
+    )
+    assert segment.status_code == 200, segment.text
+    after = fingerprint()
+
+    assert after == before, "processing changed the stored file"
+    assert after[1] == detail["checksum_sha256"]
+    assert client.get(f"{API}/{recording_id}").json()["checksum_sha256"] == before[1]
 
 
 def test_missing_recording_for_processing_returns_404(client: TestClient) -> None:

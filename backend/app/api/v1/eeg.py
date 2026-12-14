@@ -29,7 +29,7 @@ router = APIRouter()
 log = get_logger(__name__)
 
 MAX_UPLOAD_BYTES = settings.max_upload_mb * 1024 * 1024
-DATASET_SOURCES = {"upload", "chb-mit", "tusz", "other"}
+DATASET_SOURCES = {"upload", "eegmmidb", "eegmat", "chb-mit", "tusz", "other"}
 
 
 def _upload_root() -> Path:

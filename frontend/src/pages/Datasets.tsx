@@ -4,10 +4,24 @@ import { Badge } from "../components/ui/Badge";
 
 const CORPORA = [
   {
-    name: "CHB-MIT Scalp EEG",
-    role: "Primary training and evaluation dataset",
+    name: "EEGMMIDB (EEG Motor Movement/Imagery Dataset)",
+    role: "Primary training dataset for Step 4",
     status: "planned",
-    note: "Pediatric scalp EEG with seizure annotations. Used with patient-wise partitioning.",
+    note: "109 subjects, 64 channels at 160 Hz, EDF+ with T0/T1/T2 annotations. Trains a motor-imagery classifier, not a seizure detector. Used with subject-wise partitioning.",
+    link: "https://physionet.org/content/eegmmidb/1.0.0/",
+  },
+  {
+    name: "Complete EEG dataset (Kaggle) - mental arithmetic",
+    role: "Second dataset: rest against mental arithmetic",
+    status: "local copy",
+    note: "36 CSV files, 19 channels at 500 Hz, about 62 s each. The Kaggle copy has no header and no label column, and states no license. The labelled PhysioNet eegmat EDF files (72 recordings, rest and task) are used for supervised labels under the ODC Attribution License 1.0.",
+    link: "https://www.kaggle.com/datasets/amananandrai/complete-eeg-dataset",
+  },
+  {
+    name: "CHB-MIT Scalp EEG",
+    role: "Future seizure-event detection",
+    status: "future",
+    note: "Pediatric scalp EEG with seizure annotations. Not part of Step 4 because EEGMMIDB has no seizures. Used with patient-wise partitioning.",
     link: "https://physionet.org/content/chbmit/1.0.0/",
   },
   {
@@ -65,6 +79,15 @@ export function Datasets() {
           <li>
             A recording without a seizure annotation is not proof that the
             signal is neurologically normal.
+          </li>
+          <li>
+            EEGMMIDB labels are motor task cues, not clinical findings. A model
+            trained on it predicts a task class, not a diagnosis.
+          </li>
+          <li>
+            The Kaggle mental-arithmetic copy states no license and carries no
+            labels. Check the terms before use, and take labels from the
+            original PhysioNet eegmat recordings.
           </li>
         </ul>
       </Card>

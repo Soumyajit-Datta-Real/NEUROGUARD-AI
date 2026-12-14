@@ -23,6 +23,8 @@ import { PageHeader } from "../components/ui/PageHeader";
 const ACCEPTED = [".edf", ".csv"];
 const DATASET_SOURCES = [
   { value: "upload", label: "Local file (own research data)" },
+  { value: "eegmmidb", label: "EEG Motor Movement/Imagery (EEGMMIDB)" },
+  { value: "eegmat", label: "Mental arithmetic (eegmat)" },
   { value: "chb-mit", label: "CHB-MIT Scalp EEG" },
   { value: "tusz", label: "TUSZ seizure corpus" },
   { value: "other", label: "Other public dataset" },
