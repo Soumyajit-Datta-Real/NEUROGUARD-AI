@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Data and models (never commit EEG recordings or weights)
+data/
+backend/data/
+!backend/data/.gitkeep
+models/*.pt
+models/*.pth
+models/*.joblib
+models/*.json
+!models/.gitkeep
+
+# Reports
+reports/*.pdf
+reports/*.png
+
+# Frontend
+node_modules/
+dist/
+.vite/
+
+# Environment
+.env
+.env.local
+*.env.local
+
+# Editors / OS
+.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log

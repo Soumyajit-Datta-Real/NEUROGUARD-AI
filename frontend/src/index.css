@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+
+  --color-navy-950: #050914;
+  --color-navy-900: #080e1c;
+  --color-navy-850: #0b1324;
+  --color-navy-800: #0e1728;
+  --color-navy-700: #142138;
+  --color-border: #1c2a44;
+  --color-border-soft: #16233a;
+
+  --color-ink: #e8eefb;
+  --color-ink-muted: #93a4bf;
+  --color-ink-dim: #6b7d99;
+
+  --color-cyan-accent: #22d3ee;
+  --color-blue-accent: #4f8ef7;
+  --color-teal-accent: #2dd4bf;
+  --color-warn: #f5b544;
+  --color-danger: #f87171;
+  --color-ok: #34d399;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--color-navy-950);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    font-size: 14px;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--color-cyan-accent) 30%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-cyan-accent);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--color-navy-950);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #22314d;
+    border-radius: 9999px;
+  }
+}

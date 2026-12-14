@@ -1,0 +1,20 @@
+# NEUROGUARD AI backend dependencies.
+# Minimum versions are pinned with >= so a fresh Windows machine resolves
+# wheels for the installed Python. Record the resolved versions with
+# `pip freeze > requirements.lock.txt` after a successful install.
+
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.8
+pydantic-settings>=2.4
+python-multipart>=0.0.9
+# 2.1 ships mandatory compiled extensions that some Windows application
+# control policies block. Stay on 2.0.x, where the pure-Python fallback works.
+sqlalchemy>=2.0.30,<2.1
+alembic>=1.13
+
+# Signal processing and EEG
+numpy>=2.0
+pandas>=2.2
+scipy>=1.13
+mne>=1.7

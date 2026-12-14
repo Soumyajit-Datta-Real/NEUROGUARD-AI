@@ -1,0 +1,10 @@
+# Machine learning and reporting stack.
+# Install after requirements.txt: pip install -r requirements-ml.txt
+# torch wheels are large; the CPU wheel is enough for development.
+
+torch>=2.5
+scikit-learn>=1.4
+xgboost>=2.1
+matplotlib>=3.9
+reportlab>=4.2
+plotly>=5.24
