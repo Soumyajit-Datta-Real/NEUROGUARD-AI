@@ -24,8 +24,8 @@ Nothing below is claimed until it runs on real data.
 | 1 | Project skeleton, FastAPI app, database layer, React design system | **done** |
 | 2 | EEG upload, checksum storage and EDF/EDF+ parsing with MNE | **done** |
 | 3 | Signal processing, window segmentation and the workstation viewer | **done** |
-| 4 | Dataset preparation, subject-wise splits, model training | in progress: features exported, models next |
-| 5 | Inference endpoint and background jobs | planned |
+| 4 | Dataset preparation, subject-wise splits, model training | **done** |
+| 5 | Inference endpoint and background jobs | **done** (CHB-MIT data layer, feature export, seizure model, model registry, inference endpoint and job queue; frontend AI Analysis and Model Laboratory pages are Step 7) |
 | 6 | Explainability, uncertainty and quality modules | planned |
 | 7 | EEG workstation and AI analysis pages | planned |
 | 8 | PDF research reports | planned |
@@ -38,7 +38,8 @@ placeholder predictions anywhere in the app.
 
 The Step 4 plan is in [`docs/step4-plan.md`](docs/step4-plan.md). It covers the
 EEGMMIDB download, the label mapping, the subject-wise split, the model choices
-and the scikit-learn decision.
+and the scikit-learn decision. The seizure data layer and what remains planned
+are in [`docs/step5-plan.md`](docs/step5-plan.md).
 
 ## What runs today
 
@@ -48,8 +49,12 @@ and the scikit-learn decision.
   of each check.
 - `GET /api/v1/system/info` - runtime, storage paths and feature flags.
 - `GET /api/v1/system/runtime` - Python and platform details.
-- `GET /api/v1/models` - model registry. It is empty until a real checkpoint
-  exists.
+- `GET /api/v1/models` - registered models and the active model.
+- `POST /api/v1/models/register` - validate and register a trained checkpoint.
+- `POST /api/v1/models/{name}/activate` - set the active model.
+- `POST /api/v1/analyses` - queue inference for a stored EDF recording.
+- `GET /api/v1/analyses` and `GET /api/v1/analyses/{id}` - job status, scoring
+  summary and candidate events.
 - `POST /api/v1/eeg/upload` - validates and stores an EDF, EDF+ or CSV file.
 - `GET /api/v1/eeg` - list stored recordings.
 - `GET /api/v1/eeg/{id}` - recording metadata.
@@ -231,7 +236,216 @@ The EDF files store 21 signals. Only the 19 documented EEG channels are loaded;
 the `A2-A1` reference and the ECG signal are dropped, because an ECG channel is
 not EEG.
 
-## Metrics and the baseline model
+## CHB-MIT seizure data layer
+
+CHB-MIT (PhysioNet 1.0.0, ODC-By 1.0) is the seizure dataset. The data layer,
+the band-power feature export and a first seizure model with event-level
+evaluation are built. See [`docs/step5-plan.md`](docs/step5-plan.md). The model
+registry, inference endpoint and job queue are built too (see the section
+below).
+
+```bash
+cd backend
+./.venv/Scripts/python.exe -m app.datasets.chbmit --target data/chbmit --records chb02/chb02_16.edf
+./.venv/Scripts/python.exe -m app.datasets.chbmit --target data/chbmit --verify-only
+```
+
+Downloader rules:
+
+- Every file is checked against the dataset `SHA256SUMS.txt`. The manifest
+  records the record files, the case summaries and the two index files.
+- `--records` takes relative paths such as `chb01/chb01_03.edf`. `--cases`
+  takes a case list and downloads all its records; one case is about 1.5 GB.
+  PhysioNet gives 42.6 GB for the whole dataset.
+- A network error is retried 3 times. A checksum mismatch is never retried.
+- The summary of each touched case is always downloaded, because the summary
+  holds the seizure labels.
+
+Labels:
+
+- Seizure start and end times come from `chbNN/chbNN-summary.txt`, in seconds
+  from the start of that file. A file with one seizure uses
+  `Seizure Start Time`; a file with several uses `Seizure 1 Start Time`,
+  `Seizure 2 Start Time`, and so on.
+- A count mismatch, a missing end, an end before the start, or an EDF missing
+  from its summary raises an error. The loader does not guess labels.
+- Measured from the 24 published summaries with a script: 198 seizures in total,
+  equal to the sum of `Number of Seizures in File`. Ten `chb24` records are in
+  `RECORDS` but not in `chb24-summary.txt`; the loader refuses them.
+
+Loader and epoching:
+
+- `load_recording` returns microvolts as float32 at 256 Hz and drops non-EEG
+  channels: dummy `-`, ECG/EKG and VNS signals. MNE renames duplicate dummy
+  names to `--0` or `.-0`; those are dropped too.
+- Default windows: 2 s long, 1 s stride, 30 s guard. A window is `seizure` when
+  its midpoint is inside a seizure interval. A window whose midpoint is within
+  30 s of a seizure is skipped. The other windows are `background`.
+
+Measured on the downloaded real record `chb02/chb02_16.edf` (11,299,328 bytes,
+checksum verified, manifest verify 4 of 4 files ok):
+
+- 23 EEG channels, 256 Hz, 959.0 s, 245,504 samples, range -1741.2 to 1677.6 µV.
+- One seizure: 130-212 s. With the default window settings this gives 897
+  windows: 82 `seizure` and 815 `background`. 61 windows are skipped by the
+  guard.
+
+Patient-wise split:
+
+- `patient_split(cases, seed=42)` splits by patient. PhysioNet states that case
+  `chb21` is the same patient as `chb01`, recorded 1.5 years later. The two
+  cases always stay in the same partition.
+- All 24 cases form 23 patients: 18 train, 2 validation, 3 test patients.
+
+Seizure feature export:
+
+```bash
+./.venv/Scripts/python.exe -m app.ml.chbmit_export --records chb02/chb02_16.edf
+```
+
+- Output goes to `data/features/chbmit/<case>/`: `features.npz` (X = windows x
+  channels x 5 bands, y, subjects, groups, onsets, channels, bands),
+  `meta.json` and `split.json`.
+- Every window is filtered with a 0.5-45 Hz band-pass and a 60 Hz notch. The
+  five bands are the same as Step 4: delta, theta, alpha, beta and gamma.
+- Only records in the verified manifest are used. The channel list and the
+  sampling rate must match inside a case.
+- Measured on `chb02/chb02_16.edf`: 897 windows (82 `seizure`, 815
+  `background`), X shape 897 x 23 x 5, float32, values from 0.0003 to 289,465.9.
+
+All 14 downloaded cases are exported: 22 records, 20.271 h, 35 labelled
+seizures, 70,818 windows (2,694 `seizure`, 68,124 `background`). After the
+dummy-channel fix the case channel counts are 23 for 12 cases, 18 for `chb13`
+and 32 for `chb15` (it has extra `-Ref` channels). CHB-MIT montages differ by
+case. Only 17 channels are shared by all 14 cases; the model loader keeps the
+shared channels only.
+
+### Seizure model and event evaluation (first measured result)
+
+`app/ml/seizure.py` trains logistic regression on the window band powers and
+scores events:
+
+```bash
+./.venv/Scripts/python.exe -m app.ml.seizure --features data/features/chbmit --output models/seizure-chbmit --seeds 42,43,44 --epochs 200
+```
+
+Rules:
+
+- The patient split is fixed at seed 42 with fractions 0.6 / 0.2 / 0.2 for all
+  model seeds. Train: 8 patients (8 records, 7.56 h, 18 seizures, 26,102
+  windows). Validation: 3 patients `chb08`, `chb11`, `chb16` (5 records, 4.79 h,
+  8 seizures, 16,766 windows). Test: 3 patients `chb01`, `chb02`, `chb17`
+  (9 records, 7.92 h, 9 seizures, 27,950 windows).
+- Features are log1p band powers of the 17 shared channels (85 values). The
+  scaler uses training patients only. Class weights from the training windows:
+  background 0.518, seizure 14.582.
+- Validation picks the best epoch by window balanced accuracy. The threshold is
+  picked on validation by event F1 over a 0.05-0.95 grid. Test is scored once
+  with that checkpoint and threshold.
+- Event rule: centred 3-window moving average; a window is positive when its
+  smoothed probability reaches the threshold; positive windows merge when the
+  gap is at most 1 s; events shorter than 4 s are dropped. A seizure is detected
+  when a predicted event overlaps it. A false alarm is a predicted event that
+  overlaps no seizure; the rate uses all recording hours of the partition.
+  Delay is predicted event start minus seizure start; negative means early.
+
+Measured test results (3 held-out patients, 9 seizures, 7.92 h):
+
+| Seed | Detected | Sensitivity | False alarms | False alarms / hour | Window balanced accuracy | Median delay (s) | Best epoch |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 42 | 9/9 | 1.000 | 613 | 77.41 | 0.679 | -1.0 | 39 |
+| 43 | 9/9 | 1.000 | 637 | 80.44 | 0.657 | -1.0 | 33 |
+| 44 | 9/9 | 1.000 | 613 | 77.41 | 0.641 | -1.0 | 21 |
+| Mean ± std | - | 1.000 ± 0.000 | - | 78.42 ± 1.75 | 0.659 ± 0.019 | -1.0 ± 0.0 | - |
+
+- Validation (seed 42): 8/8 seizures detected, 172 false alarms (35.88 / h),
+  window balanced accuracy 0.545. The chosen threshold is 0.05 for all seeds,
+  the lower edge of the grid.
+- Per-patient test false alarms per hour over the seeds: `chb01` 44.98-56.31,
+  `chb02` 61.33-66.63, `chb17` 112.42-116.74.
+- Window accuracy is 0.347-0.377. On seed 42 the model marks 18,052 of 27,950
+  test windows (65%) as seizure, while 633 windows are seizure in the labels.
+- Measured conclusion: sensitivity is high on this small test set, but about 78
+  false alarms per hour make the model unusable for event detection. Many
+  background windows receive probability near 1, so the threshold is not the
+  only problem.
+
+Limits:
+
+- 22 of the 686 CHB-MIT records are downloaded (14 of 24 cases). The other 664
+  records are not downloaded or tested.
+- The test set is small: 3 patients, 9 seizures, 7.92 h (2.65 h from `chb01`,
+  2.27 h from `chb02`, 3.01 h from `chb17`). Sensitivity over 9 events has very
+  wide uncertainty.
+- The split is fixed across seeds. The seed spread shows training randomness
+  only, not split uncertainty.
+- The model is a first baseline: window band powers, no artifact rejection on
+  CHB-MIT windows, case-specific montages reduced to 17 shared channels.
+- Scoring uploaded recordings and inference are built; see the next section.
+
+## Model registry, inference and job queue
+
+Built in `app/inference/registry.py`, `app/inference/predictor.py`,
+`app/jobs/queue.py`, `app/jobs/worker.py`, `app/api/v1/models.py` and
+`app/api/v1/analyses.py`.
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/models/register \
+  -H "Content-Type: application/json" \
+  -d "{\"model_name\": \"seizure-chbmit-seed42\", \"version\": \"0.1.0\", \"model_dir\": \"seizure-chbmit/seed-42\", \"activate\": true}"
+curl -X POST http://127.0.0.1:8000/api/v1/analyses \
+  -H "Content-Type: application/json" \
+  -d "{\"recording_id\": \"<id>\"}"
+```
+
+Rules:
+
+- Registry file: `<model_dir>/registry.json`. One model is active at a time.
+  `POST /api/v1/models/register` checks that the folder is inside the model
+  directory, loads `model.pt`, and checks labels, channels, feature shape,
+  scaler, threshold and event settings. `POST /api/v1/models/{name}/activate`
+  sets the active model. The `models` table stays in sync for
+  `analysis.model_id`. Re-registering the same name updates the entry.
+- Registered metadata: model name, version, architecture
+  (`logistic_regression_bandpower`), checkpoint path, training dataset, labels,
+  17 channel names, threshold, event settings, feature settings and the saved
+  test metrics.
+- Inference needs a stored EDF or EDF+ recording at 256 Hz with all 17 model
+  channels. Channel names compare without case; extra channels are ignored. CSV
+  is rejected because its signal unit is unknown. Incompatible recordings get
+  HTTP 422 when the analysis is created.
+- The job queue is one background thread in the API process. The analysis row
+  is the job record: `queued` -> `running` -> `completed` or `failed` (with
+  `error_message`). Jobs left `running` at a restart become `failed`; jobs left
+  `queued` run again. The stored recording file is opened read-only.
+- Worker steps: read the EDF, pick the 17 channels, filter 0.5-45 Hz with a
+  60 Hz notch, cut 2 s windows every 1 s, compute the 5 band powers, log1p,
+  apply the saved scaler, score with the checkpoint, smooth (3 windows),
+  threshold (0.05) and merge (gap 1 s, minimum 4 s). There is no 30 s seizure
+  guard at inference, so every window is scored.
+- Each saved candidate event has `start_time`, `end_time`, `predicted_class`
+  (`seizure`) and `model_score` (largest smoothed probability inside the
+  event). `uncertainty` and `relevant_channels` are null until Step 6. Each
+  analysis response carries the disclaimer: research finding only, not a
+  medical diagnosis.
+
+Measured smoke check on the real record `chb02/chb02_16.edf` with
+`models/seizure-chbmit/seed-42` (isolated temporary database, not the dev
+database):
+
+- Preprocessing check: the inference features for onset 10 s match the exported
+  training feature row exactly (max absolute difference 0.0).
+- The file has 23 channels; 17 model channels are used. 959.0 s, 958 windows
+  scored.
+- 25 candidate events and 714 positive windows. Event 12.0-246.0 s (score
+  0.999996) overlaps the labelled seizure 130-212 s, so the seizure is
+  detected. Event rate is 93.85 per hour (all events per hour, true alarms
+  included). The job completed in 1.97 s from create to final status.
+- This is one record and one model seed. The held-out test result of this model
+  is still 9/9 seizures and 78.42 false alarms per hour. The model is not
+  usable for detection yet.
+
+## Metrics, baseline and EEGNet
 
 `app/ml/metrics.py` replaces the blocked scikit-learn metrics with NumPy code:
 accuracy, balanced accuracy, per-class precision/recall/F1, macro and weighted
@@ -258,18 +472,78 @@ Rules:
 - A checkpoint with too few test epochs is a pipeline check, not a result. The
   number of test epochs is in `metrics.json`.
 
-Measured on this machine (logistic regression on band powers):
+### Measured comparison: baseline and EEGNet
 
-| Dataset | Train / val / test epochs | Test accuracy | Balanced accuracy | Macro F1 | AUC | 95% CI |
-| --- | --- | --- | --- | --- | --- | --- |
-| eegmat rest vs task | 4,499 / 579 / 458 | 0.854 | 0.843 | 0.812 | 0.911 | 0.823-0.886 |
-| EEGMMIDB, 4 classes | 531 / 62 / 54 | 0.370 | 0.363 | 0.366 | 0.610 | 0.241-0.500 |
+`app/ml/eegnet.py` trains EEGNet (Lawhern et al., 2018) on raw filtered epochs.
+The export saves raw epochs when `--raw` is given:
 
-The EEGMMIDB split covers 29 of the 30 downloaded subjects. Five files lost all
-15 cues to the 500 µV amplitude rule, and subject S022 had no epoch left, so it
-is not in the split. The baseline sits near chance (0.25 for four classes).
-Cross-subject motor imagery with band-power features is hard. The measured value
-is reported as it is; the model is not usable for that task yet.
+```bash
+./.venv/Scripts/python.exe -m app.ml.export eegmat --raw
+./.venv/Scripts/python.exe -m app.ml.export eegmmidb --subjects 1-30 --runs 4,6 --raw
+./.venv/Scripts/python.exe -m app.ml.eegnet --features data/features/eegmat --output models/eegnet-eegmat --epochs 30
+./.venv/Scripts/python.exe -m app.ml.eegnet --features data/features/eegmmidb --output models/eegnet-eegmmidb
+```
+
+EEGNet settings: each epoch is resampled to 128 Hz and standardised per channel
+and per epoch. It uses the same subject split as the baseline. Validation picks
+the best epoch, and the test partition is scored once with that checkpoint.
+
+Measured on this machine, on held-out subjects:
+
+| Dataset | Model | Train / val / test epochs | Test accuracy | Balanced accuracy | Macro F1 | AUC | 95% CI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| eegmat rest vs task | logistic regression | 4,499 / 579 / 458 | 0.854 | 0.843 | 0.812 | 0.911 | 0.823-0.886 |
+| eegmat rest vs task | EEGNet | 4,499 / 579 / 458 | 0.773 | 0.767 | 0.725 | 0.845 | 0.736-0.812 |
+| EEGMMIDB, 4 classes | logistic regression | 531 / 62 / 54 | 0.370 | 0.363 | 0.366 | 0.610 | 0.241-0.500 |
+| EEGMMIDB, 4 classes | EEGNet | 531 / 62 / 54 | 0.370 | 0.361 | 0.355 | 0.625 | 0.241-0.500 |
+
+Notes:
+
+- On eegmat the band-power baseline is better than EEGNet on every listed
+  metric. EEGNet stopped at epoch 11 (best validation score) after 23 epochs
+  run. Its budget was 30 epochs. No hyperparameter search was done.
+- On EEGMMIDB both models sit near chance (0.25 for four classes). The test
+  partition has 54 epochs from 3 subjects, so small differences are not
+  meaningful.
+- The EEGMMIDB split covers 29 of the 30 downloaded subjects. Five files lost
+  all 15 cues to the 500 µV amplitude rule, and subject S022 had no epoch left,
+  so it is not in the split.
+- These are measured results, not tuned results. Neither model is usable for
+  motor imagery.
+
+### Seed check (3 seeds)
+
+One seed can be lucky. `app/ml/seed_study.py` repeats a run with seeds 42, 43
+and 44:
+
+```bash
+./.venv/Scripts/python.exe -m app.ml.seed_study --model baseline --features data/features/eegmat --output models/seeds/baseline-eegmat --seeds 42,43,44
+./.venv/Scripts/python.exe -m app.ml.seed_study --model eegnet --features data/features/eegmat --output models/seeds/eegnet-eegmat --seeds 42,43,44 --epochs 30
+```
+
+Each seed writes its own `seed-<n>` folder. `summary.json` holds the per-seed
+values, mean, sample standard deviation (ddof=1), min and max.
+
+Measured test results over seeds 42, 43, 44:
+
+| Dataset | Model | Accuracy mean ± std (range) | Balanced accuracy mean ± std (range) |
+| --- | --- | --- | --- |
+| eegmat rest vs task | logistic regression | 0.848 ± 0.020 (0.825-0.865) | 0.838 ± 0.012 (0.824-0.847) |
+| eegmat rest vs task | EEGNet | 0.784 ± 0.035 (0.751-0.821) | 0.736 ± 0.113 (0.610-0.828) |
+| EEGMMIDB, 4 classes | logistic regression | 0.253 ± 0.102 (0.185-0.370) | 0.254 ± 0.094 (0.194-0.363) |
+| EEGMMIDB, 4 classes | EEGNet | 0.364 ± 0.011 (0.352-0.370) | 0.362 ± 0.011 (0.351-0.373) |
+
+Notes:
+
+- On eegmat the baseline stays ahead on the mean and has the smaller spread.
+  EEGNet is sensitive to the seed: balanced accuracy moves from 0.610 to 0.828.
+- On EEGMMIDB both means stay near chance (0.25 for four classes). EEGNet has
+  the higher mean here, but the baseline range (0.185-0.370) and the 54 test
+  epochs from 3 subjects do not support a claim that one model is better.
+- Epoch budgets: baseline 300 with early stopping (ran 64-109), EEGNet 30 on
+  eegmat (ran 18-27) and 50 on EEGMMIDB (ran 24-34).
+- The single-seed table above uses seed 42 with the older EEGNet thread setting,
+  so its EEGNet row can differ in the third decimal. Quote the seed table.
 
 ## Tests
 

@@ -1,9 +1,10 @@
 # Step 4 plan: train on EEGMMIDB
 
 Status: in progress. Downloaders, checksum manifests, annotation readers,
-labelled eegmat files, epoching, features, the subject-wise split, the NumPy
-metrics and the logistic-regression baseline are built and checked on real data.
-The deep model is next.
+labelled eegmat files, epoching, raw epoch export, features, the subject-wise
+split, the NumPy metrics, the logistic-regression baseline and EEGNet are built
+and checked on real data. Seizure detection on CHB-MIT or TUSZ is still a later
+stage.
 
 Measured so far: EEGMMIDB S001 runs 4 and 6 give 25 epochs after 5 rejections
 (64 channels x 5 bands). eegmat gives 5,536 epochs (4,144 rest, 1,392 task;
@@ -16,6 +17,21 @@ four-class motor imagery reaches 0.370 accuracy and 0.363 balanced accuracy
 (54 test epochs), close to the 0.25 chance level. The baseline is not usable
 for motor imagery. The split covers only the subjects that have epochs in the
 feature file: 29 of 30 downloaded EEGMMIDB subjects.
+
+EEGNet on raw epochs (resampled to 128 Hz, standardised per channel and epoch,
+same split and selection rule): eegmat reaches 0.773 accuracy and 0.767
+balanced accuracy (458 test epochs, AUC 0.845), below the baseline on every
+metric. EEGMMIDB reaches 0.370 accuracy and 0.361 balanced accuracy (54 test
+epochs, AUC 0.625), the same near-chance level as the baseline. The train
+budget was 30 epochs for eegmat (early stopping at epoch 23, best epoch 11) and
+50 for EEGMMIDB (run 34, best 22). No hyperparameter search was done.
+
+Seed check with seeds 42, 43 and 44 (mean ± sample standard deviation, ddof=1):
+eegmat baseline 0.848 ± 0.020 accuracy and 0.838 ± 0.012 balanced accuracy;
+eegmat EEGNet 0.784 ± 0.035 and 0.736 ± 0.113; EEGMMIDB baseline 0.253 ± 0.102
+and 0.254 ± 0.094; EEGMMIDB EEGNet 0.364 ± 0.011 and 0.362 ± 0.011. On eegmat
+the baseline is ahead and more stable. On EEGMMIDB both stay near chance, and
+the small test partition does not support a claim that one model is better.
 
 ## Dataset decision
 

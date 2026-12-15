@@ -97,7 +97,7 @@ def system_info() -> SystemInfoResponse:
         features={
             "eeg_upload": True,
             "eeg_workstation": True,
-            "ai_inference": False,
+            "ai_inference": True,
             "explainability": False,
             "report_generation": False,
             "auth": False,

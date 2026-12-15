@@ -1,42 +1,106 @@
-"""Model registry endpoint.
+"""Model registry endpoints.
 
-The registry reads the local model folder and the ``models`` table. Until a
-checkpoint is trained, the list is empty on purpose. No sample or placeholder
-model is reported here.
+The registry file lists the local checkpoints that can be used for inference.
+A checkpoint is added only after its files and shapes are validated. There are
+no sample or placeholder models here.
 """
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
+from fastapi import APIRouter, HTTPException, status
 
-from fastapi import APIRouter
-
-from app.core.config import settings
+from app.api.deps import DbSession
+from app.core.logging import get_logger
+from app.inference import registry
+from app.schemas.models import (
+    ModelEntryResponse,
+    ModelRegisterRequest,
+    ModelRegistryResponse,
+)
 
 router = APIRouter()
+log = get_logger(__name__)
 
 
-@router.get("", summary="List registered models")
-def list_models() -> dict[str, object]:
-    registry_path = settings.resolve(settings.model_dir) / "registry.json"
-    if not registry_path.exists():
-        return {
-            "models": [],
-            "active_model_id": None,
-            "note": (
-                "No model is registered. Train a model and write registry.json "
-                "to make it available for inference."
-            ),
-        }
+def _registry_error(exc: registry.RegistryError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=exc.reason)
 
+
+@router.get("", response_model=ModelRegistryResponse, summary="List registered models")
+def list_models() -> ModelRegistryResponse:
     try:
-        payload = json.loads(Path(registry_path).read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        return {"models": [], "active_model_id": None, "error": f"invalid registry: {exc}"}
+        payload = registry.load_registry()
+    except registry.RegistryError as exc:
+        raise _registry_error(exc) from exc
+    models = payload.get("models", [])
+    note = (
+        registry.REGISTRY_NOTE
+        if models
+        else (
+            "No model is registered. Train a model and register its checkpoint "
+            "to make it available for inference."
+        )
+    )
+    return ModelRegistryResponse(
+        models=models,
+        active_model_id=payload.get("active_model_id"),
+        note=note,
+    )
 
-    return {
-        "models": payload.get("models", []),
-        "active_model_id": payload.get("active_model_id"),
-        "note": payload.get("note"),
-    }
+
+@router.post(
+    "/register",
+    response_model=ModelEntryResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Register a trained checkpoint from the model directory",
+)
+def register_model(payload: ModelRegisterRequest, db: DbSession) -> ModelEntryResponse:
+    try:
+        entry = registry.register_model(
+            db,
+            model_name=payload.model_name,
+            version=payload.version,
+            model_dir=payload.model_dir,
+            training_dataset=payload.training_dataset,
+            activate=payload.activate,
+        )
+    except registry.RegistryError as exc:
+        raise _registry_error(exc) from exc
+    log.info(
+        "Registered model %s v%s from %s",
+        entry["model_name"],
+        entry["version"],
+        entry["checkpoint_location"],
+    )
+    return ModelEntryResponse(**entry)
+
+
+@router.get(
+    "/{model_name}",
+    response_model=ModelEntryResponse,
+    summary="One registered model",
+)
+def get_model(model_name: str) -> ModelEntryResponse:
+    try:
+        entry = registry.get_entry(model_name)
+    except registry.RegistryError as exc:
+        raise _registry_error(exc) from exc
+    if entry is None:
+        raise HTTPException(
+            status_code=404, detail=f"Model '{model_name}' is not registered."
+        )
+    return ModelEntryResponse(**entry)
+
+
+@router.post(
+    "/{model_name}/activate",
+    response_model=ModelEntryResponse,
+    summary="Make a registered model the active model",
+)
+def activate_model(model_name: str, db: DbSession) -> ModelEntryResponse:
+    try:
+        entry = registry.set_active(db, model_name)
+    except registry.RegistryError as exc:
+        raise _registry_error(exc) from exc
+    log.info("Activated model %s", model_name)
+    return ModelEntryResponse(**entry)

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v1 import eeg, models, system
+from app.api.v1 import analyses, eeg, models, system
 
 api_router = APIRouter()
 api_router.include_router(system.router, tags=["system"])
 api_router.include_router(eeg.router, prefix="/eeg", tags=["eeg"])
 api_router.include_router(models.router, prefix="/models", tags=["models"])
+api_router.include_router(analyses.router, prefix="/analyses", tags=["analyses"])
 
 __all__ = ["api_router"]

@@ -49,6 +49,7 @@ class EEGNetConfig:
     depth: int = 2
     kernel_length: int = 64
     dropout: float = 0.25
+    num_threads: int = 4
 
 
 class EEGNet(nn.Module):
@@ -206,6 +207,8 @@ def train_eegnet(
 
     torch.manual_seed(config.seed)
     np.random.seed(config.seed)
+    # Small tensors run faster with a few CPU threads than with all of them.
+    torch.set_num_threads(max(1, int(config.num_threads)))
     model = EEGNet(
         epochs.shape[1],
         epochs.shape[2],

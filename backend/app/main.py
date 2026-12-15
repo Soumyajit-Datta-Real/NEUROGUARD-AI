@@ -13,6 +13,7 @@ from app.api.v1 import api_router
 from app.core.config import settings
 from app.core.logging import configure_logging, get_logger
 from app.db.session import init_db
+from app.jobs.queue import job_queue
 
 log = get_logger(__name__)
 
@@ -22,6 +23,7 @@ async def lifespan(app: FastAPI):
     configure_logging()
     settings.ensure_directories()
     init_db()
+    job_queue.start()
     log.info(
         "%s %s starting in %s mode",
         settings.app_name,
@@ -29,6 +31,7 @@ async def lifespan(app: FastAPI):
         settings.environment,
     )
     yield
+    job_queue.stop()
     log.info("%s stopped", settings.app_name)
 
 

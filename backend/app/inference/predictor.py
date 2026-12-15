@@ -1,0 +1,191 @@
+"""Inference on stored EDF recordings with a registered seizure checkpoint.
+
+The pipeline repeats the feature export used for training:
+
+1. Read the stored recording read-only (EDF/EDF+ at 256 Hz).
+2. Pick the model channels by name (case-insensitive). Extra channels are
+   ignored. Missing channels stop the analysis.
+3. Filter the recording: 0.5-45 Hz band-pass and a 60 Hz notch.
+4. Cut windows (2 s long, 1 s stride) and compute Welch band powers for the
+   5 bands, log1p transform, apply the training scaler.
+5. Score each window with the checkpoint, smooth the probabilities, and turn
+   them into candidate events with the saved event configuration.
+
+There is no seizure guard at inference: the whole recording is scored.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Callable
+
+import numpy as np
+
+from app.ml import baseline, features, seizure
+from app.processing import engine
+
+
+class InferenceError(Exception):
+    """A recording cannot be scored with the chosen model."""
+
+
+def _channel_key(name: str) -> str:
+    return str(name).strip().upper()
+
+
+def check_supported(
+    file_format: str | None,
+    sampling_frequency: float | None,
+    channel_names: list[str],
+    entry: dict[str, Any],
+) -> None:
+    """Early compatibility check using stored recording metadata."""
+    fmt = str(file_format or "").upper()
+    if not fmt.startswith("EDF"):
+        raise InferenceError(
+            "Inference needs an EDF or EDF+ recording. CSV files have no known signal unit."
+        )
+    spec = entry["feature_spec"]
+    expected_rate = float(spec["sampling_rate"])
+    if sampling_frequency is None or not np.isclose(
+        float(sampling_frequency), expected_rate, atol=1e-3
+    ):
+        raise InferenceError(
+            f"The model needs a recording at {expected_rate:g} Hz. "
+            f"This recording has {sampling_frequency} Hz."
+        )
+    available = {_channel_key(name) for name in channel_names}
+    missing = [
+        name for name in entry["channels"] if _channel_key(name) not in available
+    ]
+    if missing:
+        raise InferenceError(
+            "The recording is missing model channels: " + ", ".join(missing) + "."
+        )
+
+
+def predict_recording(
+    recording_path: Path,
+    entry: dict[str, Any],
+    *,
+    model_root: Path,
+    progress: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """Score one stored EDF recording and return candidate events and a summary."""
+    spec = entry["feature_spec"]
+    channels = [str(name) for name in entry["channels"]]
+    threshold = float(entry["threshold"])
+    sampling_rate = float(spec["sampling_rate"])
+    window_seconds = float(spec["window_seconds"])
+    stride_seconds = float(spec["stride_seconds"])
+    event_cfg = seizure.EventConfig(**entry["event_config"])
+
+    path = Path(recording_path)
+    if not path.is_file():
+        raise InferenceError("The stored signal file is missing from disk.")
+    try:
+        signal = engine.load_signal(path, path.suffix.lower(), sampling_rate, None)
+    except Exception as exc:
+        raise InferenceError(f"The recording could not be read: {exc}") from exc
+
+    check_supported("EDF", signal.sampling_frequency, signal.channel_names, entry)
+    lookup: dict[str, int] = {}
+    for index, name in enumerate(signal.channel_names):
+        lookup.setdefault(_channel_key(name), index)
+    indices = [lookup[_channel_key(name)] for name in channels]
+    data = np.ascontiguousarray(signal.data[indices], dtype=np.float32)
+
+    filter_cfg = features.EpochConfig(
+        epoch_seconds=window_seconds,
+        offset_seconds=0.0,
+        low_cut=float(spec["low_cut"]),
+        high_cut=float(spec["high_cut"]),
+        notch_freq=spec.get("notch_freq"),
+    )
+    try:
+        filtered = features.filter_signal(data, signal.sampling_frequency, filter_cfg)
+    except Exception as exc:
+        raise InferenceError(f"The signal could not be filtered: {exc}") from exc
+    if progress:
+        progress(f"filtered {data.shape[1]} samples on {len(channels)} channels")
+
+    sample_count = filtered.shape[1]
+    window_samples = int(round(window_seconds * signal.sampling_frequency))
+    if sample_count < window_samples:
+        raise InferenceError(
+            f"The recording is shorter than one {window_seconds:g} s window."
+        )
+    duration = sample_count / signal.sampling_frequency
+    onsets = np.arange(0.0, duration - window_seconds + 1e-9, stride_seconds)
+    rows: list[np.ndarray] = []
+    times: list[float] = []
+    for onset in onsets:
+        start = int(round(float(onset) * signal.sampling_frequency))
+        end = start + window_samples
+        if end > sample_count:
+            break
+        rows.append(
+            features.band_power_matrix(
+                filtered[:, start:end], signal.sampling_frequency
+            )
+        )
+        times.append(round(float(onset), 6))
+    if not rows:
+        raise InferenceError("No full window could be cut from the recording.")
+    onset_array = np.asarray(times, dtype=np.float64)
+    matrix = baseline.prepare_matrix(np.stack(rows).astype(np.float32), log_power=True)
+
+    checkpoint_path = (Path(model_root) / entry["checkpoint_location"]).resolve()
+    try:
+        checkpoint_path.relative_to(Path(model_root).resolve())
+    except ValueError:
+        raise InferenceError("The checkpoint path is outside the model directory.") from None
+    if not checkpoint_path.is_file():
+        raise InferenceError(
+            f"The model checkpoint is missing: {entry['checkpoint_location']}."
+        )
+    try:
+        model, checkpoint = seizure.load_checkpoint(checkpoint_path)
+        probability = seizure.predict_seizure_probability(
+            model, matrix, checkpoint["feature_mean"], checkpoint["feature_std"]
+        )
+    except Exception as exc:
+        raise InferenceError(f"The model could not score these windows: {exc}") from exc
+    if progress:
+        progress(f"scored {len(times)} windows")
+
+    smoothed = seizure.smooth_probabilities(
+        onset_array, probability, event_cfg.smooth_windows, stride_seconds=stride_seconds
+    )
+    span_events = seizure.merge_positive_events(
+        onset_array, smoothed, threshold, window_seconds, event_cfg
+    )
+    events: list[dict[str, Any]] = []
+    for start, stop in span_events:
+        inside = (onset_array >= start - 1e-9) & (onset_array < stop - 1e-9)
+        score = float(smoothed[inside].max()) if inside.any() else float(smoothed.max())
+        events.append(
+            {
+                "start_time": round(float(start), 3),
+                "end_time": round(float(stop), 3),
+                "predicted_class": "seizure",
+                "model_score": round(score, 6),
+                "uncertainty": None,
+                "relevant_channels": None,
+            }
+        )
+
+    hours = duration / 3600.0
+    summary = {
+        "threshold": threshold,
+        "event_config": entry["event_config"],
+        "windows_scored": len(times),
+        "positive_windows": int(np.count_nonzero(smoothed >= threshold)),
+        "max_smoothed_probability": round(float(smoothed.max()), 6),
+        "mean_smoothed_probability": round(float(smoothed.mean()), 6),
+        "event_count": len(events),
+        "duration_seconds": round(duration, 3),
+        "hours": round(hours, 6),
+        "events_per_hour": round(len(events) / hours, 3) if hours > 0 else None,
+    }
+    return {"events": events, "summary": summary, "channels_used": channels}
