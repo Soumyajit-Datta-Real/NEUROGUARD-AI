@@ -820,6 +820,21 @@ Neuroguard AI/
 
 Requirements: Python 3.11 or newer, Node 20 or newer, Git Bash.
 
+### Start the whole project
+
+After completing the one-time setup below, double-click
+[`Start Neuroguard AI.bat`](./Start%20Neuroguard%20AI.bat) in the repository
+root. It starts the backend and frontend in separate terminal windows, waits
+for both to respond, and opens the app at <http://127.0.0.1:5173>. Keep both
+terminal windows open while using the app. If either service is already
+responding on its expected port, the launcher reuses it instead of starting a
+duplicate. If the port is occupied by a service that is not responding as
+expected, the launcher stops and reports the port conflict.
+
+The launcher expects the backend virtual environment and frontend dependencies
+to have already been installed. For a fresh checkout, follow the one-time
+backend and frontend setup below first.
+
 ### Backend
 
 ```bash
