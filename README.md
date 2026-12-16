@@ -4,6 +4,8 @@
 
 AI-powered neurological research and EEG analysis platform.
 
+**Project release: 2.0.0**
+
 An experimental research platform for EEG signal analysis, AI-assisted candidate
 event detection and explainable model output. The planned core is **QEEI**
 (Quality-Aware Explainable EEG Intelligence): event detection, signal-quality
@@ -65,6 +67,10 @@ are in [`docs/step5-plan.md`](docs/step5-plan.md).
 - `GET /api/v1/analyses` and `GET /api/v1/analyses/{id}` - job status, scoring
   summary, quality warnings and candidate events with uncertainty and channel
   attribution.
+- `POST /api/v1/analyses/{id}/nemotron-summary` - optionally create a
+  Nemotron Ultra explanation for a completed run after explicit consent. The
+  provider receives only derived scores, event timing, quality flags and
+  channel labels; it never receives the EEG file, filename or subject ID.
 - `GET /api/v1/analyses/{id}/comparison` - event-level comparison of candidate
   events against the recording's stored expert annotations, with configurable
   minimum overlap, annotation coverage, event coverage and match mode, plus a
@@ -120,6 +126,9 @@ are in [`docs/step5-plan.md`](docs/step5-plan.md).
   training configuration, patient-wise split and validation/test metrics,
   evaluation history, checkpoint register/activate/unregister, and training
   controls that appear only after the backend verifies the admin role.
+- AI Analysis page: opt-in Nemotron Ultra explanations for completed inference
+  jobs. The language model explains structured results and does not inspect raw
+  signals or perform the EEG classifier's job.
 - Reports page: select a completed analysis, generate a PDF research report,
   then list and download stored reports.
 
@@ -481,7 +490,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/models/register \
   -d "{\"model_name\": \"seizure-chbmit-seed42\", \"version\": \"0.1.0\", \"model_dir\": \"seizure-chbmit/seed-42\", \"activate\": true}"
 curl -X POST http://127.0.0.1:8000/api/v1/analyses \
   -H "Content-Type: application/json" \
-  -d "{\"recording_id\": \"<id>\"}"
+  -d "{\"recording_id\": \"<id>\", \"acknowledge_experimental\": true}"
 ```
 
 Rules:
@@ -498,8 +507,30 @@ Rules:
   test metrics.
 - Inference needs a stored EDF or EDF+ recording at 256 Hz with all 17 model
   channels. Channel names compare without case; extra channels are ignored. CSV
-  is rejected because its signal unit is unknown. Incompatible recordings get
-  HTTP 422 when the analysis is created.
+  is rejected because its signal unit is unknown. Use
+  `GET /api/v1/eeg/{recording_id}/compatibility?model_name=<name>` to see
+  blocking requirements, ignored channels and warnings before running. No
+  resampling or channel mapping is applied. Incompatible recordings get HTTP
+  422 when analysis is created.
+- New checkpoints are `experimental` by default. Creating an analysis requires
+  `acknowledge_experimental: true` until an administrator changes its research
+  status. The Model Laboratory uses `NEUROGUARD_ADMIN_TOKEN` to record a status
+  and rationale. Marking a model `validated` requires held-out test-patient,
+  record, duration, sensitivity and false-alarms-per-hour evidence. This is a
+  research review label only, not clinical validation; no universal clinical
+  acceptance threshold is implied. `unusable` checkpoints cannot be activated.
+  The API equivalent is
+  `PATCH /api/v1/models/{model_name}/research-status` with the admin token in
+  `X-Admin-Token` and JSON fields `research_status` and `rationale`.
+- Imported EDF+/dataset annotations retain their source. Researcher-added
+  annotations are stored separately and excluded from comparisons and PDF
+  reports by default; comparison requests can explicitly include them with
+  `include_researcher_annotations=true`. Re-importing source annotations does
+  not erase researcher-added labels.
+- Saved analyses include model status, recording checksum, channel provenance
+  and the transformations applied (currently none). Research Analytics
+  summarizes stored event metrics by model, dataset and partition; these are
+  unweighted means across saved runs.
 - The job queue is one background thread in the API process. The analysis row
   is the job record: `queued` -> `running` -> `completed` or `failed` (with
   `error_message`). Jobs left `running` at a restart become `failed`; jobs left
@@ -533,7 +564,8 @@ Rules:
   as expected from the false-alarm result above.
 - The AI Analysis page queues jobs, refreshes pending jobs, and shows the
   summary, quality warnings, calibration, candidate-event table with
-  uncertainty and top channels, and the expert annotation comparison panel.
+  uncertainty and top channels, expert annotation comparison, and an opt-in
+  Nemotron Ultra explanation for completed results.
 
 Measured smoke check on the real record `chb02/chb02_16.edf` with
 `models/seizure-chbmit/seed-42` (isolated temporary database, not the dev
@@ -796,11 +828,45 @@ python -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements-dev.txt
 ./.venv/Scripts/python.exe -m pip install -r requirements-ml.txt
 cp ../.env.example .env
-./.venv/Scripts/python.exe -m uvicorn app.main:app --reload --port 8000
+./.venv/Scripts/python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 The backend reads `backend/.env` only. It ignores `VITE_*` variables, and the
 frontend never reads this file.
+
+The supported deployment target is a local workstation. The API has no
+multi-user authentication for recording and analysis routes; do not bind it to
+`0.0.0.0` or expose it to an untrusted network. Keep EEG files and the SQLite
+database on the workstation. Optional Nemotron explanations send only
+de-identified derived results after explicit per-analysis consent.
+
+### Enable Nemotron Ultra explanations
+
+The EEG model performs signal scoring locally. Nemotron Ultra is an optional
+language-model explanation layer; it does not inspect raw EEG or independently
+detect seizures. To enable it:
+
+1. Create an NVIDIA API key for the Nemotron Ultra model at
+   <https://build.nvidia.com/nvidia/llama-3_1-nemotron-ultra-253b-v1>.
+2. Add the key to `backend/.env`:
+
+   ```
+   NEUROGUARD_NVIDIA_API_KEY=your_nvidia_api_key
+   ```
+
+3. Restart the backend. On a completed analysis, select the explicit consent
+   checkbox in the AI Analysis page and choose **Explain with Nemotron**.
+
+The key stays on the backend and must not be added to frontend settings or
+committed. On consent, NVIDIA receives structured analysis results, including
+event times and signal-quality values, but not the raw recording, filename or
+subject identifier. The explanation is research commentary, can be inaccurate,
+and is not a diagnosis.
+
+For local seizure scoring, register and activate a compatible trained checkpoint
+through the Model Laboratory/API. The current CHB-MIT checkpoint requires an
+EDF/EDF+ recording at 256 Hz with all 17 model channels; other EDF formats and
+montages are not automatically resampled or remapped.
 
 Open <http://127.0.0.1:8000/api/docs> for the API reference and
 <http://127.0.0.1:8000/api/v1/health> for the health check.
@@ -836,11 +902,9 @@ Docker is not required for development.
 
 This development machine has Smart App Control enabled. It blocked the compiled
 modules of `scikit-learn` (`ImportError: DLL load failed ... blocked by policy`).
-PyTorch, XGBoost, MNE, NumPy, SciPy and ReportLab import correctly. The health
-endpoint reports blocked packages as `unavailable` with the real error, so the
-platform never pretends a component works. If scikit-learn is needed, turn Smart
-App Control off in Windows Security (this is a system-wide change and cannot be
-reverted without a Windows reset).
+The platform's metrics implementation and PyTorch baseline do not use
+scikit-learn, so it is not a required health check. Do not disable Windows
+security controls to run EEG analysis.
 
 ## Datasets
 

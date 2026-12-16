@@ -5,7 +5,7 @@ import { NAV_ITEMS } from "../../lib/nav";
 export function Sidebar() {
   return (
     <aside className="flex w-[236px] shrink-0 flex-col border-r border-border-soft bg-navy-900/95 shadow-[12px_0_32px_rgba(0,0,0,0.12)]">
-      <div className="flex h-[76px] items-center border-b border-border-soft px-4">
+      <div className="flex h-[76px] items-center justify-center border-b border-border-soft px-4">
         <img
           src="/neuroguard-ai-mark.png"
           alt=""

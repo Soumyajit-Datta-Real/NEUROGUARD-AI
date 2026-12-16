@@ -6,13 +6,13 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import select
-
 from app.core.config import settings
 from app.db.models import ExpertAnnotation, WindowScore
 from app.db.session import SessionLocal
 from app.eeg.annotations import compare_intervals, compare_windows, read_annotations
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
 from tests.edf_factory import write_edf
 from tests.test_inference import (
     ANALYSES_API,
@@ -365,6 +365,76 @@ def test_chbmit_summary_annotations_import(
     assert absent.status_code == 422
 
 
+def test_researcher_annotations_preserve_imported_sources(
+    client: TestClient, model_root: Path
+) -> None:
+    recording_id, _ = _upload_annotated(
+        client,
+        model_root / "tmp",
+        annotations=((1.0, 3.0, "Imported seizure"),),
+        duration_seconds=8.0,
+    )
+    created = client.post(
+        f"{EEG_API}/{recording_id}/annotations",
+        json={"onset": 5.0, "duration": 1.0, "description": "Review mark"},
+    )
+    assert created.status_code == 201, created.text
+    annotations = created.json()["annotations"]
+    assert {item["source"] for item in annotations} == {"edf", "researcher"}
+    researcher = next(item for item in annotations if item["source"] == "researcher")
+
+    refreshed = client.post(f"{EEG_API}/{recording_id}/annotations/import")
+    assert refreshed.status_code == 200
+    stored = client.get(f"{EEG_API}/{recording_id}/annotations").json()
+    assert stored["annotation_count"] == 2
+    assert {item["source"] for item in stored["annotations"]} == {
+        "edf",
+        "researcher",
+    }
+
+    _write_checkpoint(model_root / "toy" / "seed-42")
+    _register(client, "toy-seizure", "toy/seed-42", activate=True)
+    analysis = client.post(
+        ANALYSES_API,
+        json={
+            "recording_id": recording_id,
+            "acknowledge_experimental": True,
+        },
+    )
+    assert analysis.status_code == 201, analysis.text
+    _wait(client, analysis.json()["id"])
+    comparison_url = (
+        f"{ANALYSES_API}/{analysis.json()['id']}/comparison"
+    )
+    expert_only = client.get(comparison_url).json()
+    all_labels = client.get(
+        comparison_url, params={"include_researcher_annotations": True}
+    ).json()
+    assert len(expert_only["annotations"]) == 1
+    assert len(all_labels["annotations"]) == 2
+
+    imported = next(
+        item
+        for item in stored["annotations"]
+        if item["source"] == "edf"
+    )
+    protected = client.delete(
+        f"{EEG_API}/{recording_id}/annotations/{imported['id']}"
+    )
+    assert protected.status_code == 409
+
+    removed = client.delete(
+        f"{EEG_API}/{recording_id}/annotations/{researcher['id']}"
+    )
+    assert removed.status_code == 200
+    assert removed.json()["annotation_count"] == 1
+    outside = client.post(
+        f"{EEG_API}/{recording_id}/annotations",
+        json={"onset": 7.5, "duration": 1.0, "description": "Outside recording"},
+    )
+    assert outside.status_code == 422
+
+
 def test_annotations_and_comparison_endpoints(
     client: TestClient, model_root: Path
 ) -> None:
@@ -377,7 +447,8 @@ def test_annotations_and_comparison_endpoints(
     _write_checkpoint(model_root / "toy" / "seed-42")
     _register(client, "toy-seizure", "toy/seed-42", activate=True)
     created = client.post(
-        f"{ANALYSES_API}", json={"recording_id": recording_id}
+        f"{ANALYSES_API}",
+        json={"recording_id": recording_id, "acknowledge_experimental": True},
     ).json()
     _wait(client, created["id"])
 
@@ -412,7 +483,8 @@ def test_comparison_rules_missed_extra_and_window_level(
         annotations=((2.0, 4.0, "Seizure"),),
     )
     created = client.post(
-        f"{ANALYSES_API}", json={"recording_id": recording_id}
+        f"{ANALYSES_API}",
+        json={"recording_id": recording_id, "acknowledge_experimental": True},
     ).json()
     assert created["status"] in {"queued", "running", "completed"}
     detail = _wait(client, created["id"])

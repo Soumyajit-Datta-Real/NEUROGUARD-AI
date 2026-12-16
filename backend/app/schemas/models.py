@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
-
-from pydantic import BaseModel, Field
+from typing import Any, Literal
 
 from app.schemas.research import EvaluationSummary
+from pydantic import BaseModel, Field
 
 
 class ModelRegisterRequest(BaseModel):
@@ -27,6 +26,11 @@ class ModelRegisterRequest(BaseModel):
     activate: bool = False
 
 
+class ResearchStatusUpdateRequest(BaseModel):
+    research_status: Literal["experimental", "validated", "unusable"]
+    rationale: str = Field(min_length=10, max_length=512)
+
+
 class ModelEntryResponse(BaseModel):
     model_name: str
     architecture: str
@@ -39,6 +43,8 @@ class ModelEntryResponse(BaseModel):
     event_config: dict[str, Any]
     feature_spec: dict[str, Any]
     evaluation_metadata: dict[str, Any] | None = None
+    research_status: Literal["experimental", "validated", "unusable"] = "experimental"
+    research_status_rationale: str | None = None
     created_at: str
     is_active: bool = False
 
@@ -84,6 +90,7 @@ class CheckpointSummary(BaseModel):
     test_metrics: dict[str, Any] | None = None
     registered_model_name: str | None = None
     registered_version: str | None = None
+    research_status: Literal["experimental", "validated", "unusable"] = "experimental"
     is_active: bool = False
     inference_compatible: bool = False
 

@@ -11,9 +11,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
+from app.core.config import settings
+from app.inference import predictor
 from fastapi.testclient import TestClient
 
-from app.core.config import settings
 from tests.edf_factory import write_edf
 
 MODELS_API = "/api/v1/models"
@@ -159,6 +160,18 @@ def _wait(client: TestClient, analysis_id: str, timeout: float = 15.0) -> dict:
     raise AssertionError(f"Analysis did not finish in time: {body}")
 
 
+def _create_analysis(
+    client: TestClient, recording_id: str, *, model_name: str | None = None
+):
+    payload: dict[str, str | bool] = {
+        "recording_id": recording_id,
+        "acknowledge_experimental": True,
+    }
+    if model_name:
+        payload["model_name"] = model_name
+    return client.post(ANALYSES_API, json=payload)
+
+
 def test_registry_is_empty_at_start(client: TestClient, model_root: Path) -> None:
     response = client.get(MODELS_API)
     assert response.status_code == 200
@@ -295,6 +308,135 @@ def test_analysis_needs_a_registered_model(client: TestClient, model_root: Path)
     assert response.status_code == 404
 
 
+def test_experimental_analysis_requires_explicit_acknowledgement(
+    client: TestClient, model_root: Path
+) -> None:
+    _write_checkpoint(model_root / "toy" / "seed-42")
+    _register(client, "toy-seizure", "toy/seed-42", activate=True)
+    recording_id, _ = _upload(client, model_root / "tmp")
+
+    response = client.post(ANALYSES_API, json={"recording_id": recording_id})
+    assert response.status_code == 409
+    assert "experimental" in response.json()["detail"].lower()
+
+
+def test_recording_compatibility_preflight_reports_exact_requirements(
+    client: TestClient, model_root: Path
+) -> None:
+    _write_checkpoint(model_root / "toy" / "seed-42")
+    _register(client, "toy-seizure", "toy/seed-42")
+    recording_id, _ = _upload(client, model_root / "tmp")
+
+    compatible = client.get(
+        f"{EEG_API}/{recording_id}/compatibility",
+        params={"model_name": "toy-seizure"},
+    )
+    assert compatible.status_code == 200, compatible.text
+    body = compatible.json()
+    assert body["compatible"] is True
+    assert body["required_sampling_frequency"] == 256.0
+    assert body["missing_channels"] == []
+    assert body["transformations_applied"] == []
+
+    slow_id, _ = _upload(
+        client,
+        model_root / "tmp",
+        sampling_frequency=128.0,
+        name="slow.edf",
+    )
+    incompatible = client.get(
+        f"{EEG_API}/{slow_id}/compatibility",
+        params={"model_name": "toy-seizure"},
+    )
+    assert incompatible.status_code == 200
+    body = incompatible.json()
+    assert body["compatible"] is False
+    assert any(
+        "needs a recording at 256 Hz" in item
+        for item in body["blocking_reasons"]
+    )
+    assert body["transformations_applied"] == []
+
+    short_id, _ = _upload(
+        client,
+        model_root / "tmp",
+        duration_seconds=1.0,
+        name="short.edf",
+    )
+    short = client.get(
+        f"{EEG_API}/{short_id}/compatibility",
+        params={"model_name": "toy-seizure"},
+    ).json()
+    assert short["compatible"] is False
+    assert any("at least 2 seconds" in item for item in short["blocking_reasons"])
+    rejected = _create_analysis(
+        client, short_id, model_name="toy-seizure"
+    )
+    assert rejected.status_code == 422
+    assert "at least 2 seconds" in rejected.json()["detail"]
+
+
+def test_compatibility_rejects_mixed_model_channel_rates(
+    client: TestClient, model_root: Path
+) -> None:
+    _write_checkpoint(model_root / "toy" / "seed-42")
+    entry = _register(client, "toy-seizure", "toy/seed-42")
+    report = predictor.compatibility_report(
+        "EDF+",
+        256.0,
+        list(MODEL_CHANNELS),
+        entry,
+        channel_sampling_frequencies={
+            MODEL_CHANNELS[0]: 128.0,
+            **{name: 256.0 for name in MODEL_CHANNELS[1:]},
+        },
+    )
+    assert report["compatible"] is False
+    assert any(
+        "Automatic resampling is not enabled" in item
+        for item in report["blocking_reasons"]
+    )
+
+
+def test_research_status_requires_admin_and_held_out_evidence(
+    client: TestClient, model_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_checkpoint(model_root / "toy" / "seed-42")
+    _register(client, "toy-seizure", "toy/seed-42", activate=True)
+    endpoint = f"{MODELS_API}/toy-seizure/research-status"
+    payload = {
+        "research_status": "validated",
+        "rationale": "Reviewed held-out patient evaluation metrics.",
+    }
+
+    assert client.patch(endpoint, json=payload).status_code == 403
+    monkeypatch.setattr(settings, "admin_token", "review-token")
+    validated = client.patch(
+        endpoint,
+        json=payload,
+        headers={"X-Admin-Token": "review-token"},
+    )
+    assert validated.status_code == 200, validated.text
+    assert validated.json()["research_status"] == "validated"
+
+    recording_id, _ = _upload(client, model_root / "tmp")
+    accepted = client.post(ANALYSES_API, json={"recording_id": recording_id})
+    assert accepted.status_code == 201, accepted.text
+    assert _wait(client, accepted.json()["id"])["status"] == "completed"
+
+    unusable = client.patch(
+        endpoint,
+        json={
+            "research_status": "unusable",
+            "rationale": "Checkpoint compatibility is broken.",
+        },
+        headers={"X-Admin-Token": "review-token"},
+    )
+    assert unusable.status_code == 200
+    assert client.get(MODELS_API).json()["active_model_id"] is None
+    assert client.post(f"{MODELS_API}/toy-seizure/activate").status_code == 409
+
+
 def test_analysis_rejects_incompatible_recording(
     client: TestClient, model_root: Path
 ) -> None:
@@ -304,7 +446,7 @@ def test_analysis_rejects_incompatible_recording(
     _register(client, "toy-seizure", "toy/seed-42", activate=True)
 
     recording_id, _ = _upload(client, model_root / "tmp")
-    response = client.post(f"{ANALYSES_API}", json={"recording_id": recording_id})
+    response = _create_analysis(client, recording_id)
     assert response.status_code == 422
     assert "missing model channels" in response.json()["detail"]
     assert "F7-T7" in response.json()["detail"]
@@ -315,7 +457,7 @@ def test_analysis_rejects_incompatible_recording(
         sampling_frequency=128.0,
         name="slow.edf",
     )
-    response = client.post(f"{ANALYSES_API}", json={"recording_id": slow_id})
+    response = _create_analysis(client, slow_id)
     assert response.status_code == 422
     assert "needs a recording at 256 Hz" in response.json()["detail"]
 
@@ -333,7 +475,7 @@ def test_analysis_rejects_incompatible_recording(
         )
     assert upload.status_code == 201, upload.text
     csv_id = upload.json()["id"]
-    response = client.post(f"{ANALYSES_API}", json={"recording_id": csv_id})
+    response = _create_analysis(client, csv_id)
     assert response.status_code == 422
     assert "EDF" in response.json()["detail"]
 
@@ -348,17 +490,19 @@ def test_analysis_job_completes_with_candidate_events(
     stored = upload_root / detail_before["storage_location"]
     before_hash = hashlib.sha256(stored.read_bytes()).hexdigest()
 
-    response = client.post(f"{ANALYSES_API}", json={"recording_id": recording_id})
+    response = _create_analysis(client, recording_id)
     assert response.status_code == 201, response.text
     created = response.json()
     assert created["recording_id"] == recording_id
     assert created["model_name"] == "toy-seizure"
     assert created["model_version"] == "0.1.0"
+    assert created["research_status"] == "experimental"
     assert created["status"] in {"queued", "running", "completed"}
     assert created["disclaimer"].startswith("Research finding only")
 
     body = _wait(client, created["id"])
     assert body["status"] == "completed", body
+    assert body["research_status"] == "experimental"
     assert body["error_message"] is None
     assert body["event_count"] == 1
     assert len(body["events"]) == 1
@@ -416,7 +560,7 @@ def test_event_carries_uncertainty_and_relevant_channels(
     _register(client, "weighted-model", "weighted/seed-42", activate=True)
     recording_id, _ = _upload(client, model_root / "tmp", duration_seconds=6.0)
 
-    response = client.post(f"{ANALYSES_API}", json={"recording_id": recording_id})
+    response = _create_analysis(client, recording_id)
     assert response.status_code == 201, response.text
     body = _wait(client, response.json()["id"])
     assert body["status"] == "completed", body
@@ -438,7 +582,7 @@ def test_analysis_with_silent_model_has_no_events(
     _register(client, "silent-model", "silent/seed-42", activate=True)
     recording_id, _ = _upload(client, model_root / "tmp", duration_seconds=4.0)
 
-    response = client.post(f"{ANALYSES_API}", json={"recording_id": recording_id})
+    response = _create_analysis(client, recording_id)
     assert response.status_code == 201, response.text
     body = _wait(client, response.json()["id"])
 
@@ -459,10 +603,7 @@ def test_analysis_can_choose_a_registered_model(
     _register(client, "model-b", "b/seed-42", activate=False)
     recording_id, _ = _upload(client, model_root / "tmp", duration_seconds=4.0)
 
-    response = client.post(
-        f"{ANALYSES_API}",
-        json={"recording_id": recording_id, "model_name": "model-b"},
-    )
+    response = _create_analysis(client, recording_id, model_name="model-b")
     assert response.status_code == 201, response.text
     assert response.json()["model_name"] == "model-b"
     body = _wait(client, response.json()["id"])
@@ -479,7 +620,7 @@ def test_failed_inference_marks_the_job_failed(
     (model_root / "toy" / "seed-42" / "model.pt").unlink()
     recording_id, _ = _upload(client, model_root / "tmp", duration_seconds=4.0)
 
-    response = client.post(f"{ANALYSES_API}", json={"recording_id": recording_id})
+    response = _create_analysis(client, recording_id)
     assert response.status_code == 201, response.text
     body = _wait(client, response.json()["id"])
 

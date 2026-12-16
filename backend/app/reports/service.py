@@ -209,6 +209,11 @@ def _build_context(
 
     metadata = _parse_json(analysis.processing_configuration)
     model = metadata.get("model") if isinstance(metadata.get("model"), dict) else {}
+    provenance = (
+        metadata.get("recording_provenance")
+        if isinstance(metadata.get("recording_provenance"), dict)
+        else {}
+    )
     scoring = metadata.get("scoring") if isinstance(metadata.get("scoring"), dict) else {}
     threshold = scoring.get("threshold")
     if threshold is None and model.get("threshold") is not None:
@@ -221,7 +226,11 @@ def _build_context(
         .order_by(CandidateEvent.start_time, CandidateEvent.id)
     ).all()
     event_dicts = _event_dicts(list(events))
-    annotation_rows = list(eeg_service.annotations_of(db, recording.id))
+    annotation_rows = [
+        item
+        for item in eeg_service.annotations_of(db, recording.id)
+        if item.source != "researcher"
+    ]
     annotation_dicts = [
         {
             "id": item.id,
@@ -263,6 +272,13 @@ def _build_context(
             "channel_count": recording.channel_count,
             "dataset_source": recording.dataset_source,
             "subject_ref": recording.subject_ref,
+            "checksum_sha256": provenance.get(
+                "checksum_sha256", recording.checksum_sha256
+            ),
+        },
+        "provenance": {
+            **provenance,
+            "transformations_applied": provenance.get("transformations_applied", []),
         },
         "model": model,
         "scoring": scoring,
@@ -512,6 +528,46 @@ def render_report_pdf(context: dict[str, Any]) -> bytes:
                 ("Model", f"{model.get('model_name', '-')} v{model.get('version', '-')}"),
                 ("Architecture", model.get("architecture", "-")),
                 ("Training dataset", model.get("training_dataset", "-")),
+                ("Research status", model.get("research_status", "experimental")),
+                (
+                    "Experimental acknowledgement",
+                    "yes" if model.get("experimental_acknowledged") else "no",
+                ),
+            ],
+            styles,
+            key_widths,
+        )
+    )
+
+    provenance = context["provenance"]
+    transformations = provenance.get("transformations_applied")
+    if not isinstance(transformations, list):
+        transformations = []
+    story.append(_paragraph("Input provenance", styles["heading"]))
+    story.append(
+        _key_values(
+            [
+                ("Recording SHA-256", recording.get("checksum_sha256") or "-"),
+                (
+                    "Channels used",
+                    ", ".join(
+                        str(item)
+                        for item in (
+                            provenance.get("channels")
+                            if isinstance(provenance.get("channels"), list)
+                            else []
+                        )
+                    )
+                    or "-",
+                ),
+                (
+                    "Applied transformations",
+                    ", ".join(str(item) for item in transformations) or "None",
+                ),
+                (
+                    "Research status rationale",
+                    model.get("research_status_rationale", "-"),
+                ),
             ],
             styles,
             key_widths,

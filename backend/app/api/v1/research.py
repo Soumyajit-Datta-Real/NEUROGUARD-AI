@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.api.deps import DbSession
 from app.db.models import ResearchEvaluation
@@ -14,6 +15,7 @@ from app.schemas.research import (
     EvaluationDetail,
     EvaluationSummary,
     ModelComparisonRow,
+    ModelResearchSummary,
     ResearchMetricsResponse,
 )
 
@@ -53,6 +55,67 @@ def _summary(
     )
 
 
+def _metric_value(payload: dict[str, Any], key: str) -> float | None:
+    event_metrics = payload.get("event_metrics")
+    headline = payload.get("headline")
+    value = (
+        event_metrics.get(key)
+        if isinstance(event_metrics, dict) and key in event_metrics
+        else None
+    )
+    if value is None and isinstance(headline, dict):
+        headline_key = {
+            "sensitivity": "event_sensitivity",
+            "f1": "event_f1",
+            "false_alarms_per_hour": "false_alarms_per_hour",
+        }[key]
+        value = headline.get(headline_key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    metric = float(value)
+    return metric if math.isfinite(metric) else None
+
+
+def _model_summaries(rows: list[ResearchEvaluation]) -> list[ModelResearchSummary]:
+    grouped: dict[tuple[str, str, str, str], dict[str, list[float]]] = {}
+    counts: dict[tuple[str, str, str, str], int] = {}
+    for row in rows:
+        key = (row.model_name, row.model_version, row.dataset, row.partition)
+        grouped.setdefault(
+            key,
+            {
+                "sensitivity": [],
+                "f1": [],
+                "false_alarms_per_hour": [],
+            },
+        )
+        counts[key] = counts.get(key, 0) + 1
+        payload = _payload(row)
+        for metric in grouped[key]:
+            value = _metric_value(payload, metric)
+            if value is not None:
+                grouped[key][metric].append(value)
+
+    def mean(values: list[float]) -> float | None:
+        return round(sum(values) / len(values), 6) if values else None
+
+    summaries = []
+    for key, metrics in sorted(grouped.items()):
+        summaries.append(
+            ModelResearchSummary(
+                model_name=key[0],
+                model_version=key[1],
+                dataset=key[2],
+                partition=key[3],
+                evaluation_count=counts[key],
+                mean_event_sensitivity=mean(metrics["sensitivity"]),
+                mean_event_f1=mean(metrics["f1"]),
+                mean_false_alarms_per_hour=mean(metrics["false_alarms_per_hour"]),
+            )
+        )
+    return summaries
+
+
 @router.get(
     "/metrics",
     response_model=ResearchMetricsResponse,
@@ -63,12 +126,12 @@ def research_metrics(
     evaluation_id: str | None = Query(None, description="Evaluation to show in detail"),
     limit: int = Query(50, ge=1, le=200),
 ) -> ResearchMetricsResponse:
-    rows = db.scalars(
+    all_rows = db.scalars(
         select(ResearchEvaluation)
         .order_by(ResearchEvaluation.created_at.desc(), ResearchEvaluation.id.desc())
-        .limit(limit)
     ).all()
-    total = int(db.scalar(select(func.count()).select_from(ResearchEvaluation)) or 0)
+    rows = all_rows[:limit]
+    total = len(all_rows)
 
     selected_row: ResearchEvaluation | None = None
     if evaluation_id:
@@ -118,5 +181,6 @@ def research_metrics(
         evaluations=[_summary(row) for row in rows],
         selected=selected,
         comparison=comparison,
+        model_summaries=_model_summaries(all_rows),
         note=None if rows else NO_EVALUATION_NOTE,
     )

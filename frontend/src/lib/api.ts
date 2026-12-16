@@ -46,6 +46,8 @@ export type ModelRegistryEntry = {
   feature_spec?: Record<string, unknown>;
   created_at?: string;
   is_active?: boolean;
+  research_status?: "experimental" | "validated" | "unusable";
+  research_status_rationale?: string | null;
   evaluation_metadata?: {
     seed?: number | null;
     split_seed?: number | null;
@@ -115,17 +117,27 @@ export type AnalysisSummary = {
   model_id: string | null;
   model_name: string | null;
   model_version: string | null;
+  research_status: "experimental" | "validated" | "unusable";
   status: string;
   error_message: string | null;
   started_at: string | null;
   completed_at: string | null;
   event_count: number;
   scoring: ScoringSummary | null;
+  nemotron_summary: string | null;
+  nemotron_model: string | null;
+  nemotron_generated_at: string | null;
   disclaimer: string;
 };
 
 export type AnalysisDetail = AnalysisSummary & {
   events: CandidateEvent[];
+};
+
+export type NemotronSummary = {
+  summary: string;
+  model: string;
+  generated_at: string;
 };
 
 export type AnalysisList = {
@@ -159,6 +171,22 @@ export type RecordingDetail = RecordingSummary & {
   recorded_at: string | null;
   channel_warnings: string[];
   storage_location: string;
+};
+
+export type InferenceCompatibility = {
+  recording_id: string;
+  model_name: string;
+  model_version: string;
+  compatible: boolean;
+  sampling_frequency: number | null;
+  required_sampling_frequency: number;
+  required_channels: string[];
+  missing_channels: string[];
+  ignored_channels: string[];
+  blocking_reasons: string[];
+  warnings: string[];
+  transformations_applied: string[];
+  note: string;
 };
 
 export type RecordingList = {
@@ -301,6 +329,7 @@ export type ComparisonQuery = {
   minEventCoverage?: number;
   matchMode?: "any" | "one_to_one";
   windowOverlapFraction?: number;
+  includeResearcherAnnotations?: boolean;
 };
 
 export type ConfidenceInterval = [number, number] | null;
@@ -538,12 +567,24 @@ export type ModelComparisonRow = {
   headline: ResearchHeadline;
 };
 
+export type ModelResearchSummary = {
+  model_name: string;
+  model_version: string;
+  dataset: string;
+  partition: string;
+  evaluation_count: number;
+  mean_event_sensitivity: number | null;
+  mean_event_f1: number | null;
+  mean_false_alarms_per_hour: number | null;
+};
+
 export type ResearchMetricsResponse = {
   total: number;
   latest_evaluation_id: string | null;
   evaluations: EvaluationSummary[];
   selected: EvaluationDetail | null;
   comparison: ModelComparisonRow[];
+  model_summaries: ModelResearchSummary[];
   note: string | null;
   disclaimer: string;
 };
@@ -837,6 +878,26 @@ export const api = {
       `/models/${encodeURIComponent(modelName)}/activate`,
       { method: "POST" },
     ),
+  setResearchStatus: (
+    modelName: string,
+    researchStatus: "experimental" | "validated" | "unusable",
+    rationale: string,
+    adminToken: string,
+  ) =>
+    request<ModelRegistryEntry>(
+      `/models/${encodeURIComponent(modelName)}/research-status`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Admin-Token": adminToken,
+        },
+        body: JSON.stringify({
+          research_status: researchStatus,
+          rationale,
+        }),
+      },
+    ),
   unregisterModel: (modelName: string) =>
     request<ModelUnregisterResponse>(
       `/models/${encodeURIComponent(modelName)}`,
@@ -850,6 +911,12 @@ export const api = {
           : "/analyses",
       ),
     get: (id: string) => request<AnalysisDetail>(`/analyses/${id}`),
+    nemotronSummary: (id: string) =>
+      request<NemotronSummary>(`/analyses/${id}/nemotron-summary`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ share_derived_results: true }),
+      }),
     comparison: (id: string, query: ComparisonQuery = {}) => {
       const params = new URLSearchParams({
         min_overlap_seconds: String(query.minOverlapSeconds ?? 0),
@@ -857,18 +924,26 @@ export const api = {
         min_event_coverage: String(query.minEventCoverage ?? 0),
         match_mode: query.matchMode ?? "any",
         window_overlap_fraction: String(query.windowOverlapFraction ?? 0.5),
+        include_researcher_annotations: String(
+          query.includeResearcherAnnotations ?? false,
+        ),
       });
       return request<AnnotationComparison>(
         `/analyses/${id}/comparison?${params.toString()}`,
       );
     },
-    create: (recordingId: string, modelName?: string) =>
+    create: (
+      recordingId: string,
+      modelName?: string,
+      acknowledgeExperimental = false,
+    ) =>
       request<AnalysisDetail>("/analyses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           recording_id: recordingId,
           ...(modelName ? { model_name: modelName } : {}),
+          acknowledge_experimental: acknowledgeExperimental,
         }),
       }),
     createReport: (analysisId: string) =>
@@ -891,8 +966,26 @@ export const api = {
     list: () => request<RecordingList>("/eeg"),
     get: (id: string) => request<RecordingDetail>(`/eeg/${id}`),
     channels: (id: string) => request<ChannelsResponse>(`/eeg/${id}/channels`),
+    compatibility: (id: string, modelName: string) =>
+      request<InferenceCompatibility>(
+        `/eeg/${id}/compatibility?model_name=${encodeURIComponent(modelName)}`,
+      ),
     annotations: (id: string) =>
       request<AnnotationsResponse>(`/eeg/${id}/annotations`),
+    addAnnotation: (
+      id: string,
+      annotation: { onset: number; duration: number; description: string },
+    ) =>
+      request<AnnotationsResponse>(`/eeg/${id}/annotations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(annotation),
+      }),
+    removeAnnotation: (recordingId: string, annotationId: string) =>
+      request<AnnotationsResponse>(
+        `/eeg/${recordingId}/annotations/${encodeURIComponent(annotationId)}`,
+        { method: "DELETE" },
+      ),
     importAnnotations: (id: string) =>
       request<AnnotationsResponse>(`/eeg/${id}/annotations/import`, {
         method: "POST",

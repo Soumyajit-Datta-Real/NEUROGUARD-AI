@@ -178,7 +178,7 @@ def record_processing(
 
 
 def annotations_of(db: Session, recording_id: str) -> list[ExpertAnnotation]:
-    """Expert annotations stored in the database, sorted by onset."""
+    """Annotations stored for a recording, sorted by onset."""
     return list(
         db.scalars(
             select(ExpertAnnotation)
@@ -195,10 +195,11 @@ def replace_annotations(
     *,
     source: str = "edf",
 ) -> list[ExpertAnnotation]:
-    """Replace the stored annotations of one recording."""
+    """Replace imported annotations while preserving researcher-added labels."""
     for old in db.scalars(
         select(ExpertAnnotation).where(
-            ExpertAnnotation.recording_id == recording.id
+            ExpertAnnotation.recording_id == recording.id,
+            ExpertAnnotation.source.in_(("edf", "chbmit-summary")),
         )
     ).all():
         db.delete(old)
@@ -223,6 +224,55 @@ def replace_annotations(
     )
     db.commit()
     return rows
+
+
+def add_researcher_annotation(
+    db: Session,
+    recording: Recording,
+    *,
+    onset: float,
+    duration: float,
+    description: str,
+) -> ExpertAnnotation:
+    row = ExpertAnnotation(
+        recording_id=recording.id,
+        onset=onset,
+        duration=duration,
+        end=onset + duration,
+        description=description[:512],
+        source="researcher",
+    )
+    db.add(row)
+    db.add(
+        AuditLog(
+            action="recording.annotation_add",
+            resource_id=recording.id,
+            detail=f"Researcher annotation at {onset:g}s for {duration:g}s",
+        )
+    )
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def delete_researcher_annotation(
+    db: Session, recording_id: str, annotation_id: str
+) -> str:
+    row = db.get(ExpertAnnotation, annotation_id)
+    if row is None or row.recording_id != recording_id:
+        return "missing"
+    if row.source != "researcher":
+        return "protected"
+    db.add(
+        AuditLog(
+            action="recording.annotation_delete",
+            resource_id=recording_id,
+            detail=f"Researcher annotation {annotation_id}",
+        )
+    )
+    db.delete(row)
+    db.commit()
+    return "deleted"
 
 
 def signal_path(recording: Recording) -> Path:

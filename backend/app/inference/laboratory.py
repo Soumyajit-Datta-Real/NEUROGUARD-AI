@@ -235,6 +235,9 @@ def _checkpoints(
                 "test_metrics": _compact_metrics(metrics.get("test")),
                 "registered_model_name": entry.get("model_name") if entry else None,
                 "registered_version": entry.get("version") if entry else None,
+                "research_status": (
+                    entry.get("research_status", "experimental") if entry else "experimental"
+                ),
                 "is_active": bool(entry.get("is_active")) if entry else False,
                 "inference_compatible": (
                     labels == list(seizure.LABELS)

@@ -18,6 +18,7 @@ from app.schemas.models import (
     ModelRegisterRequest,
     ModelRegistryResponse,
     ModelUnregisterResponse,
+    ResearchStatusUpdateRequest,
     TrainingJob,
     TrainingRequest,
 )
@@ -157,6 +158,37 @@ def activate_model(model_name: str, db: DbSession) -> ModelEntryResponse:
     except registry.RegistryError as exc:
         raise _registry_error(exc) from exc
     log.info("Activated model %s", model_name)
+    return ModelEntryResponse(**entry)
+
+
+@router.patch(
+    "/{model_name}/research-status",
+    response_model=ModelEntryResponse,
+    summary="Set a model's research-use status (admin role only)",
+)
+def set_research_status(
+    model_name: str,
+    payload: ResearchStatusUpdateRequest,
+    db: DbSession,
+    admin_token: str | None = Header(
+        None, alias=laboratory.ADMIN_TOKEN_HEADER
+    ),
+) -> ModelEntryResponse:
+    if not laboratory.training_role(admin_token)["authorized"]:
+        raise HTTPException(
+            status_code=403,
+            detail=laboratory.role_error(admin_token),
+        )
+    try:
+        entry = registry.update_research_status(
+            db,
+            model_name,
+            research_status=payload.research_status,
+            rationale=payload.rationale,
+        )
+    except registry.RegistryError as exc:
+        raise _registry_error(exc) from exc
+    log.info("Set model %s research status to %s", model_name, payload.research_status)
     return ModelEntryResponse(**entry)
 
 

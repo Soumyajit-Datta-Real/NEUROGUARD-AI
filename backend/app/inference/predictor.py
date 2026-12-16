@@ -39,30 +39,108 @@ def check_supported(
     sampling_frequency: float | None,
     channel_names: list[str],
     entry: dict[str, Any],
+    *,
+    duration_seconds: float | None = None,
+    channel_sampling_frequencies: dict[str, float | None] | None = None,
 ) -> None:
     """Early compatibility check using stored recording metadata."""
+    report = compatibility_report(
+        file_format,
+        sampling_frequency,
+        channel_names,
+        entry,
+        duration_seconds=duration_seconds,
+        channel_sampling_frequencies=channel_sampling_frequencies,
+    )
+    if report["blocking_reasons"]:
+        raise InferenceError(report["blocking_reasons"][0])
+
+
+def compatibility_report(
+    file_format: str | None,
+    sampling_frequency: float | None,
+    channel_names: list[str],
+    entry: dict[str, Any],
+    *,
+    duration_seconds: float | None = None,
+    channel_sampling_frequencies: dict[str, float | None] | None = None,
+    recording_warnings: list[str] | None = None,
+) -> dict[str, Any]:
+    """Describe exact model compatibility without modifying or coercing data."""
     fmt = str(file_format or "").upper()
-    if not fmt.startswith("EDF"):
-        raise InferenceError(
-            "Inference needs an EDF or EDF+ recording. CSV files have no known signal unit."
-        )
     spec = entry["feature_spec"]
     expected_rate = float(spec["sampling_rate"])
+    expected_channels = [str(name) for name in entry["channels"]]
+    available = {_channel_key(name) for name in channel_names}
+    missing = [
+        name for name in expected_channels if _channel_key(name) not in available
+    ]
+    used = {_channel_key(name) for name in expected_channels}
+    ignored = [name for name in channel_names if _channel_key(name) not in used]
+    blocking_reasons: list[str] = []
+    warnings = list(recording_warnings or [])
+
+    if not fmt.startswith("EDF"):
+        blocking_reasons.append(
+            "Inference needs an EDF or EDF+ recording. CSV files have no known signal unit."
+        )
     if sampling_frequency is None or not np.isclose(
-        float(sampling_frequency), expected_rate, atol=1e-3
+        float(sampling_frequency or 0.0), expected_rate, atol=1e-3
     ):
-        raise InferenceError(
+        blocking_reasons.append(
             f"The model needs a recording at {expected_rate:g} Hz. "
             f"This recording has {sampling_frequency} Hz."
         )
-    available = {_channel_key(name) for name in channel_names}
-    missing = [
-        name for name in entry["channels"] if _channel_key(name) not in available
-    ]
     if missing:
-        raise InferenceError(
+        blocking_reasons.append(
             "The recording is missing model channels: " + ", ".join(missing) + "."
         )
+    channel_rates = {
+        _channel_key(name): rate
+        for name, rate in (channel_sampling_frequencies or {}).items()
+    }
+    mismatched_rates = [
+        f"{name} ({channel_rates[_channel_key(name)]:g} Hz)"
+        for name in expected_channels
+        if channel_rates.get(_channel_key(name)) is not None
+        and not np.isclose(
+            float(channel_rates[_channel_key(name)]), expected_rate, atol=1e-3
+        )
+    ]
+    if mismatched_rates:
+        blocking_reasons.append(
+            "Model channels must each be sampled at "
+            f"{expected_rate:g} Hz; mismatched channels: "
+            + ", ".join(mismatched_rates)
+            + ". Automatic resampling is not enabled."
+        )
+    window_seconds = float(spec["window_seconds"])
+    if duration_seconds is not None and duration_seconds < window_seconds:
+        blocking_reasons.append(
+            f"The recording must be at least {window_seconds:g} seconds long "
+            "to produce one model window."
+        )
+    if ignored:
+        warnings.append(
+            "Channels not used by this model will be ignored: "
+            + ", ".join(ignored)
+            + "."
+        )
+
+    return {
+        "model_name": str(entry.get("model_name") or ""),
+        "model_version": str(entry.get("version") or ""),
+        "compatible": not blocking_reasons,
+        "sampling_frequency": sampling_frequency,
+        "required_sampling_frequency": expected_rate,
+        "required_channels": expected_channels,
+        "missing_channels": missing,
+        "ignored_channels": ignored,
+        "blocking_reasons": blocking_reasons,
+        "warnings": warnings,
+        "transformations_applied": [],
+        "note": "No channel mapping or resampling is applied automatically.",
+    }
 
 
 def predict_recording(

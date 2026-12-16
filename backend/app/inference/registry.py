@@ -12,6 +12,7 @@ and a probability threshold.
 from __future__ import annotations
 
 import json
+import math
 import re
 import threading
 from datetime import datetime, timezone
@@ -248,6 +249,10 @@ def register_model(
         "event_config": _event_config(config),
         "feature_spec": _feature_spec(),
         "evaluation_metadata": _evaluation_metadata(metrics, checkpoint),
+        "research_status": "experimental",
+        "research_status_rationale": (
+            "Newly registered checkpoints require independent research review."
+        ),
         "created_at": _now(),
         "is_active": False,
     }
@@ -322,6 +327,12 @@ def set_active(db: Session, model_name: str) -> dict[str, Any]:
         )
         if target is None:
             raise RegistryError(f"Model '{model_name}' is not registered.", 404)
+        if target.get("research_status", "experimental") == "unusable":
+            raise RegistryError(
+                "An unusable model cannot be activated. Review or replace its "
+                "checkpoint first.",
+                409,
+            )
         for item in payload["models"]:
             item["is_active"] = item.get("model_name") == model_name
         payload["active_model_id"] = model_name
@@ -331,6 +342,85 @@ def set_active(db: Session, model_name: str) -> dict[str, Any]:
 
     row = model_row_for(db, entry)
     db.add(AuditLog(action="model.activate", resource_id=row.id, detail=model_name))
+    db.commit()
+    return entry
+
+
+def update_research_status(
+    db: Session,
+    model_name: str,
+    *,
+    research_status: str,
+    rationale: str,
+) -> dict[str, Any]:
+    """Set a research-use status with rationale and held-out evidence checks."""
+    with _LOCK:
+        payload = load_registry()
+        target = next(
+            (item for item in payload["models"] if item.get("model_name") == model_name),
+            None,
+        )
+        if target is None:
+            raise RegistryError(f"Model '{model_name}' is not registered.", 404)
+        if research_status == "validated":
+            test = (target.get("evaluation_metadata") or {}).get("test")
+            required = (
+                "patients",
+                "records",
+                "hours",
+                "sensitivity",
+                "false_alarms_per_hour",
+            )
+            if not isinstance(test, dict) or any(
+                test.get(key) is None for key in required
+            ):
+                raise RegistryError(
+                    "Research validation requires held-out test patients, records, "
+                    "hours, sensitivity, and false-alarms-per-hour evidence."
+                )
+            if any(isinstance(test[key], bool) for key in required):
+                raise RegistryError("The held-out evaluation evidence must be numeric.")
+            try:
+                patients, records, hours, sensitivity, false_alarms = (
+                    float(test[key]) for key in required
+                )
+            except (TypeError, ValueError):
+                raise RegistryError(
+                    "The held-out evaluation evidence must be numeric."
+                ) from None
+            if not all(
+                math.isfinite(value)
+                for value in (patients, records, hours, sensitivity, false_alarms)
+            ) or (
+                patients <= 0
+                or records <= 0
+                or hours <= 0
+                or not 0 <= sensitivity <= 1
+                or false_alarms < 0
+            ):
+                raise RegistryError("The held-out evaluation evidence is invalid.")
+        target["research_status"] = research_status
+        target["research_status_rationale"] = rationale.strip()
+        target["research_status_updated_at"] = _now()
+        if (
+            research_status == "unusable"
+            and payload.get("active_model_id") == model_name
+        ):
+            payload["active_model_id"] = None
+            target["is_active"] = False
+        _write(payload)
+        entry = dict(target)
+
+    row = model_row_for(db, entry)
+    if research_status == "unusable":
+        row.is_active = 0
+    db.add(
+        AuditLog(
+            action="model.research_status",
+            resource_id=row.id,
+            detail=f"{research_status}: {rationale.strip()}",
+        )
+    )
     db.commit()
     return entry
 

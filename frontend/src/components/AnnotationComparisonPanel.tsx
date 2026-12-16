@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Trash2 } from "lucide-react";
 
 import {
   ApiError,
@@ -66,8 +67,8 @@ function WindowTile({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * Expert annotation storage and comparison panel. Event-level and window-level
- * results come from the analysis endpoint; no value is calculated here.
+ * Annotation storage and comparison panel. Imported reference labels are used
+ * by default; event/window metrics come from the analysis endpoint.
  */
 export function AnnotationComparisonPanel({
   analysisId,
@@ -86,11 +87,18 @@ export function AnnotationComparisonPanel({
   const [minEventCoveragePct, setMinEventCoveragePct] = useState(0);
   const [matchMode, setMatchMode] = useState<MatchMode>("any");
   const [windowOverlapPct, setWindowOverlapPct] = useState(50);
+  const [includeResearcherAnnotations, setIncludeResearcherAnnotations] =
+    useState(false);
   const [comparison, setComparison] = useState<AnnotationComparison | null>(null);
   const [comparisonError, setComparisonError] = useState<string | null>(null);
   const [comparisonLoading, setComparisonLoading] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const [annotationStart, setAnnotationStart] = useState("");
+  const [annotationDuration, setAnnotationDuration] = useState("");
+  const [annotationDescription, setAnnotationDescription] = useState("");
+  const [savingAnnotation, setSavingAnnotation] = useState(false);
+  const [annotationError, setAnnotationError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
@@ -109,6 +117,7 @@ export function AnnotationComparisonPanel({
         minEventCoverage: minEventCoveragePct / 100,
         matchMode,
         windowOverlapFraction: windowOverlapPct / 100,
+        includeResearcherAnnotations,
       })
       .then((result) => {
         if (cancelled) return;
@@ -137,6 +146,7 @@ export function AnnotationComparisonPanel({
     minEventCoveragePct,
     matchMode,
     windowOverlapPct,
+    includeResearcherAnnotations,
     reloadToken,
   ]);
 
@@ -159,6 +169,54 @@ export function AnnotationComparisonPanel({
     }
   }
 
+  async function addResearcherAnnotation() {
+    const onset = Number(annotationStart);
+    const duration = Number(annotationDuration);
+    if (!Number.isFinite(onset) || !Number.isFinite(duration) || duration <= 0) {
+      setAnnotationError("Enter a non-negative start and a positive duration.");
+      return;
+    }
+    setSavingAnnotation(true);
+    setAnnotationError(null);
+    try {
+      await api.recordings.addAnnotation(recordingId, {
+        onset,
+        duration,
+        description: annotationDescription.trim(),
+      });
+      setAnnotationStart("");
+      setAnnotationDuration("");
+      setAnnotationDescription("");
+      annotations.reload();
+      setReloadToken((value) => value + 1);
+      onAnnotationsChanged?.();
+    } catch (error) {
+      setAnnotationError(
+        error instanceof ApiError
+          ? error.message
+          : "The researcher annotation could not be saved.",
+      );
+    } finally {
+      setSavingAnnotation(false);
+    }
+  }
+
+  async function removeResearcherAnnotation(annotationId: string) {
+    setAnnotationError(null);
+    try {
+      await api.recordings.removeAnnotation(recordingId, annotationId);
+      annotations.reload();
+      setReloadToken((value) => value + 1);
+      onAnnotationsChanged?.();
+    } catch (error) {
+      setAnnotationError(
+        error instanceof ApiError
+          ? error.message
+          : "The researcher annotation could not be removed.",
+      );
+    }
+  }
+
   const annotationData = annotations.data;
   const windowResult = comparison?.window_comparison;
 
@@ -169,7 +227,7 @@ export function AnnotationComparisonPanel({
           <p className="font-mono text-ink">
             {annotations.loading && !annotationData
               ? "Loading annotations..."
-              : `${annotationData?.annotation_count ?? 0} expert annotation(s) in the database`}
+              : `${annotationData?.annotation_count ?? 0} annotation(s) in the database`}
           </p>
           {annotationData?.note && (
             <p className="mt-1 text-[11px] text-ink-dim">{annotationData.note}</p>
@@ -196,13 +254,83 @@ export function AnnotationComparisonPanel({
       {annotationData && annotationData.annotations.length > 0 && (
         <ul className="max-h-32 space-y-1 overflow-y-auto rounded border border-border-soft bg-navy-900 px-3 py-2 text-xs text-ink-muted">
           {annotationData.annotations.map((item, index) => (
-            <li key={item.id ?? `${item.onset}-${index}`} className="font-mono">
-              {item.onset.toFixed(2)}-{item.end.toFixed(2)} s ·{" "}
-              {item.description}
+            <li
+              key={item.id ?? `${item.onset}-${index}`}
+              className="flex items-center justify-between gap-2 font-mono"
+            >
+              <span>
+                {item.onset.toFixed(2)}-{item.end.toFixed(2)} s ·{" "}
+                  {item.description || item.source} [{item.source}]
+              </span>
+              {item.source === "researcher" && item.id && (
+                <button
+                  type="button"
+                  aria-label="Delete researcher annotation"
+                  onClick={() => {
+                    if (item.id) void removeResearcherAnnotation(item.id);
+                  }}
+                  className="rounded p-1 text-ink-dim hover:text-danger"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
             </li>
           ))}
         </ul>
       )}
+
+      <div className="rounded border border-border-soft bg-navy-900 p-3">
+        <p className="text-[10px] font-semibold tracking-widest text-ink-dim uppercase">
+          Add researcher annotation
+        </p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-4">
+          <label className="text-[11px] text-ink-muted">
+            Start (seconds)
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={annotationStart}
+              onChange={(event) => setAnnotationStart(event.target.value)}
+              className="mt-1 w-full rounded border border-border bg-navy-850 px-2 py-1 text-xs text-ink"
+            />
+          </label>
+          <label className="text-[11px] text-ink-muted">
+            Duration (seconds)
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={annotationDuration}
+              onChange={(event) => setAnnotationDuration(event.target.value)}
+              className="mt-1 w-full rounded border border-border bg-navy-850 px-2 py-1 text-xs text-ink"
+            />
+          </label>
+          <label className="text-[11px] text-ink-muted sm:col-span-2">
+            Description
+            <input
+              type="text"
+              maxLength={512}
+              value={annotationDescription}
+              onChange={(event) => setAnnotationDescription(event.target.value)}
+              className="mt-1 w-full rounded border border-border bg-navy-850 px-2 py-1 text-xs text-ink"
+            />
+          </label>
+        </div>
+        <button
+          type="button"
+          onClick={addResearcherAnnotation}
+          disabled={savingAnnotation}
+          className="mt-2 rounded border border-border px-2 py-1 text-[11px] text-ink-muted hover:text-cyan-accent disabled:opacity-40"
+        >
+          {savingAnnotation ? "Saving..." : "Add annotation"}
+        </button>
+        {annotationError && (
+          <p role="alert" className="mt-2 text-xs text-danger">
+            {annotationError}
+          </p>
+        )}
+      </div>
 
       {!analysisId && (
         <p className="text-sm text-ink-muted">
@@ -213,6 +341,20 @@ export function AnnotationComparisonPanel({
 
       {analysisId && (
         <>
+          <label className="flex items-start gap-2 text-[11px] leading-5 text-ink-muted">
+            <input
+              type="checkbox"
+              checked={includeResearcherAnnotations}
+              onChange={(event) =>
+                setIncludeResearcherAnnotations(event.target.checked)
+              }
+              className="mt-1 accent-cyan-accent"
+            />
+            <span>
+              Include locally added researcher annotations as reference labels.
+              Imported annotations remain the default comparison source.
+            </span>
+          </label>
           <div className="rounded border border-border-soft bg-navy-900 px-3 py-3">
             <p className="text-[10px] font-semibold tracking-widest text-ink-dim uppercase">
               Matching rules

@@ -223,6 +223,10 @@ export function ModelLaboratory() {
   const [registerVersion, setRegisterVersion] = useState("0.1.0");
   const [registerPath, setRegisterPath] = useState("");
   const [registerActivate, setRegisterActivate] = useState(true);
+  const [researchStatusDraft, setResearchStatusDraft] = useState<
+    Record<string, "experimental" | "validated" | "unusable">
+  >({});
+  const [researchRationale, setResearchRationale] = useState<Record<string, string>>({});
 
   const [recipeId, setRecipeId] = useState("");
   const [runName, setRunName] = useState("");
@@ -310,6 +314,17 @@ export function ModelLaboratory() {
     void runAction(`unregister:${name}`, async () => {
       const result = await api.unregisterModel(name);
       return `${result.model_name} was removed from the registry. Checkpoint files stay on disk.`;
+    });
+  }
+
+  function updateResearchStatus(
+    name: string,
+    status: "experimental" | "validated" | "unusable",
+  ) {
+    const rationale = researchRationale[name]?.trim() ?? "";
+    void runAction(`research-status:${name}`, async () => {
+      await api.setResearchStatus(name, status, rationale, adminToken);
+      return `${name} research status set to ${status}.`;
     });
   }
 
@@ -553,8 +568,9 @@ export function ModelLaboratory() {
                         <th className="px-3 py-2 font-medium">Version</th>
                         <th className="px-3 py-2 font-medium">Architecture</th>
                         <th className="px-3 py-2 font-medium">Checkpoint</th>
-                        <th className="px-3 py-2 font-medium">Status</th>
-                        <th className="px-3 py-2 font-medium"></th>
+                        <th className="px-3 py-2 font-medium">Runtime</th>
+                        <th className="px-3 py-2 font-medium">Research status</th>
+                        <th className="px-3 py-2 font-medium">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border-soft text-ink-muted">
@@ -574,6 +590,87 @@ export function ModelLaboratory() {
                             ) : (
                               <Badge tone="neutral">registered</Badge>
                             )}
+                          </td>
+                          <td className="min-w-64 px-3 py-2">
+                            <Badge
+                              tone={
+                                (entry.research_status ?? "experimental") === "validated"
+                                  ? "ok"
+                                  : (entry.research_status ?? "experimental") === "unusable"
+                                    ? "danger"
+                                    : "warn"
+                              }
+                            >
+                              {entry.research_status ?? "experimental"}
+                            </Badge>
+                            <div className="mt-2 space-y-1">
+                              <select
+                                aria-label={`Research status for ${entry.model_name}`}
+                                value={
+                                  researchStatusDraft[entry.model_name] ??
+                                  entry.research_status ??
+                                  "experimental"
+                                }
+                                onChange={(event) =>
+                                  {
+                                    const next = event.target.value;
+                                    if (
+                                      next === "experimental" ||
+                                      next === "validated" ||
+                                      next === "unusable"
+                                    ) {
+                                      setResearchStatusDraft((current) => ({
+                                        ...current,
+                                        [entry.model_name]: next,
+                                      }));
+                                    }
+                                  }
+                                }
+                                className="w-full rounded border border-border bg-navy-900 px-2 py-1 text-[11px] text-ink"
+                              >
+                                <option value="experimental">experimental</option>
+                                <option value="validated">validated for research use</option>
+                                <option value="unusable">unusable</option>
+                              </select>
+                              <input
+                                type="text"
+                                minLength={10}
+                                maxLength={512}
+                                aria-label={`Research status rationale for ${entry.model_name}`}
+                                placeholder="Document review rationale (10+ characters)"
+                                value={researchRationale[entry.model_name] ?? ""}
+                                onChange={(event) =>
+                                  setResearchRationale((current) => ({
+                                    ...current,
+                                    [entry.model_name]: event.target.value,
+                                  }))
+                                }
+                                className="w-full rounded border border-border bg-navy-900 px-2 py-1 text-[11px] text-ink"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateResearchStatus(
+                                    entry.model_name,
+                                    researchStatusDraft[entry.model_name] ??
+                                      entry.research_status ??
+                                      "experimental",
+                                  )
+                                }
+                                disabled={
+                                  !authorized ||
+                                  busy !== null ||
+                                  (researchRationale[entry.model_name]?.trim().length ??
+                                    0) < 10
+                                }
+                                className="rounded border border-border px-2 py-1 text-[11px] text-ink-muted hover:text-cyan-accent disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                Save status
+                              </button>
+                              <p className="text-[10px] text-ink-dim">
+                                Validated means reviewed for research use, not clinical use.
+                              </p>
+                            </div>
                           </td>
                           <td className="px-3 py-2">
                             <div className="flex justify-end gap-2">

@@ -5,9 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
-
 from app.schemas.eeg import AnnotationItem
+from pydantic import BaseModel, Field
 
 
 class AnalysisCreateRequest(BaseModel):
@@ -15,6 +14,23 @@ class AnalysisCreateRequest(BaseModel):
     model_name: str | None = Field(
         None, description="Registered model name. The active model is used when omitted."
     )
+    acknowledge_experimental: bool = Field(
+        False,
+        description="Explicit acknowledgement required to run an experimental model.",
+    )
+
+
+class NemotronSummaryRequest(BaseModel):
+    share_derived_results: bool = Field(
+        False,
+        description="Explicit consent to send structured EEG analysis results to NVIDIA Nemotron.",
+    )
+
+
+class NemotronSummaryResponse(BaseModel):
+    summary: str
+    model: str
+    generated_at: datetime
 
 
 class ChannelContribution(BaseModel):
@@ -40,12 +56,16 @@ class AnalysisSummary(BaseModel):
     model_id: str | None = None
     model_name: str | None = None
     model_version: str | None = None
+    research_status: Literal["experimental", "validated", "unusable"] = "experimental"
     status: str
     error_message: str | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None
     event_count: int = 0
     scoring: dict[str, Any] | None = None
+    nemotron_summary: str | None = None
+    nemotron_model: str | None = None
+    nemotron_generated_at: datetime | None = None
     disclaimer: str = (
         "Research finding only. Not a medical diagnosis."
     )

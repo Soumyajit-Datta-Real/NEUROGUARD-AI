@@ -9,15 +9,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-from fastapi.testclient import TestClient
-
 from app.core.config import settings
 from app.ml import evaluation
+from fastapi.testclient import TestClient
+
 from tests.edf_factory import write_edf
 from tests.test_inference import (
     ANALYSES_API,
     MODEL_CHANNELS,
-    MODELS_API,
     _register,
     _wait,
     _write_checkpoint,
@@ -227,6 +226,18 @@ def test_research_metrics_endpoint_reads_stored_evaluations(
     assert body["selected"]["confidence_intervals"]["window_metrics"]["auroc"] == [1.0, 1.0]
     assert body["evaluations"][0]["headline"]["false_alarms_per_hour"] == 0.0
     assert body["comparison"][0]["model_name"] == "toy"
+    assert body["model_summaries"] == [
+        {
+            "model_name": "toy",
+            "model_version": "1.0",
+            "dataset": "chbmit",
+            "partition": "test",
+            "evaluation_count": 1,
+            "mean_event_sensitivity": 1.0,
+            "mean_event_f1": 1.0,
+            "mean_false_alarms_per_hour": 0.0,
+        }
+    ]
 
     missing = client.get(
         f"{RESEARCH_API}/metrics", params={"evaluation_id": "missing"}
@@ -256,7 +267,10 @@ def _completed_analysis(client: TestClient, model_root: Path) -> str:
     imported = client.post(f"/api/v1/eeg/{recording_id}/annotations/import")
     assert imported.status_code == 200, imported.text
     assert imported.json()["annotation_count"] == 1
-    created = client.post(f"{ANALYSES_API}", json={"recording_id": recording_id})
+    created = client.post(
+        f"{ANALYSES_API}",
+        json={"recording_id": recording_id, "acknowledge_experimental": True},
+    )
     assert created.status_code == 201, created.text
     analysis = _wait(client, created.json()["id"])
     assert analysis["status"] == "completed", analysis
@@ -275,6 +289,15 @@ def test_report_generation_download_and_listing(
     assert report["download_url"].startswith(f"{REPORTS_API}/")
     assert report["disclaimer"] == "Research finding only. Not a medical diagnosis."
     assert report["size_bytes"] > 1000
+    from app.db.session import session_scope
+    from app.reports.service import build_report_context
+
+    with session_scope() as db:
+        context = build_report_context(db, analysis_id)
+    assert context["recording"]["checksum_sha256"]
+    assert context["provenance"]["transformations_applied"] == []
+    assert context["model"]["research_status"] == "experimental"
+    assert context["model"]["experimental_acknowledged"] is True
 
     listed = client.get(REPORTS_API)
     assert listed.status_code == 200
@@ -305,7 +328,11 @@ def test_report_needs_a_completed_analysis(client: TestClient, model_root: Path)
             data={"dataset_source": "upload"},
         )
     analysis = client.post(
-        f"{ANALYSES_API}", json={"recording_id": upload.json()["id"]}
+        f"{ANALYSES_API}",
+        json={
+            "recording_id": upload.json()["id"],
+            "acknowledge_experimental": True,
+        },
     ).json()
     # Wait for completion, then point at a non-completed missing analysis.
     _wait(client, analysis["id"])

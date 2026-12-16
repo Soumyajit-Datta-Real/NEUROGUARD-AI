@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "NEUROGUARD AI"
-    app_version: str = "0.1.0"
+    app_version: str = "2.0.0"
     api_v1_prefix: str = "/api/v1"
     environment: str = "development"
 
@@ -44,6 +44,10 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = 512
     admin_token: str | None = None
+    nvidia_api_key: str | None = None
+    nvidia_api_base_url: str = "https://integrate.api.nvidia.com/v1"
+    nemotron_model: str = "nvidia/llama-3.1-nemotron-ultra-253b-v1"
+    nemotron_timeout_seconds: float = 90.0
 
     @field_validator("cors_origins", mode="before")
     @classmethod

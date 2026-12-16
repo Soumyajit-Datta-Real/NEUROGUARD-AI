@@ -11,10 +11,11 @@ import {
   api,
   type AnalysisDetail,
   type AnalysisSummary,
+  type InferenceCompatibility,
   type ModelRegistryEntry,
   type ScoringSummary,
 } from "../lib/api";
-import { formatDateTime, formatDuration } from "../lib/format";
+import { formatDateTime, formatDuration, formatHertz } from "../lib/format";
 import { useApi } from "../lib/useApi";
 
 function statusTone(status: string): "neutral" | "ok" | "warn" | "danger" | "info" {
@@ -115,6 +116,114 @@ function CalibrationBlock({ model }: { model: ModelRegistryEntry | undefined }) 
         probability and observed seizure rate. Lower is better.
       </p>
     </div>
+  );
+}
+
+function NemotronSummaryPanel({
+  detail,
+  configured,
+}: {
+  detail: AnalysisDetail;
+  configured: boolean;
+}) {
+  const [summary, setSummary] = useState(detail.nemotron_summary);
+  const [model, setModel] = useState(detail.nemotron_model);
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSummary(detail.nemotron_summary);
+    setModel(detail.nemotron_model);
+    setConsent(false);
+    setError(null);
+  }, [detail.id, detail.nemotron_summary, detail.nemotron_model]);
+
+  async function generate() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.analyses.nemotronSummary(detail.id);
+      setSummary(result.summary);
+      setModel(result.model);
+      setConsent(false);
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Nemotron could not explain this analysis.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-3 rounded-lg border border-blue-accent/30 bg-blue-accent/5 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-ink">Nemotron Ultra explanation</h3>
+          <p className="mt-1 text-xs text-ink-muted">
+            A language-model summary of the completed EEG model output, not a second
+            signal detector or a diagnosis.
+          </p>
+        </div>
+        {model && <Badge tone="info">{model}</Badge>}
+      </div>
+
+      {summary && (
+        <div className="whitespace-pre-wrap rounded-md border border-border-soft bg-navy-900/80 p-3 text-sm leading-6 text-ink">
+          {summary}
+        </div>
+      )}
+
+      {!summary && !configured ? (
+        <p className="text-xs text-warn">
+          Nemotron is not configured. Add your NVIDIA API key as{" "}
+          <code className="font-mono">NEUROGUARD_NVIDIA_API_KEY</code> in{" "}
+          <code className="font-mono">backend/.env</code>, then restart the backend.
+        </p>
+      ) : !summary ? (
+        <>
+          <label className="flex items-start gap-2 text-xs leading-5 text-ink-muted">
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(event) => setConsent(event.target.checked)}
+              className="mt-1 accent-cyan-accent"
+            />
+            <span>
+              I consent to send structured scores, event times, signal-quality
+              warnings, and channel labels to NVIDIA for this explanation. Raw EEG,
+              recording filenames, and subject identifiers are not sent.
+            </span>
+          </label>
+          <button
+            type="button"
+            onClick={generate}
+            disabled={!consent || busy || detail.status !== "completed"}
+            className="inline-flex items-center gap-2 rounded-md bg-cyan-accent/15 px-3 py-2 text-xs font-semibold text-cyan-accent ring-1 ring-cyan-accent/40 hover:bg-cyan-accent/25 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {summary ? "Load saved explanation" : "Explain with Nemotron"}
+          </button>
+        </>
+      ) : null}
+
+      {error && (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
+      <p className="text-[11px] leading-5 text-ink-dim">
+        AI-generated research commentary can be inaccurate. Review the measured
+        scores and signal yourself; this is not medical advice.
+      </p>
+    </section>
   );
 }
 
@@ -301,6 +410,7 @@ export function AIAnalysis() {
   const models = useApi(api.models);
   const recordings = useApi(api.recordings.list);
   const analyses = useApi(api.analyses.list);
+  const systemInfo = useApi(api.systemInfo);
 
   const [recordingId, setRecordingId] = useState("");
   const [modelName, setModelName] = useState("");
@@ -308,11 +418,18 @@ export function AIAnalysis() {
   const [detail, setDetail] = useState<AnalysisDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [experimentalAcknowledged, setExperimentalAcknowledged] = useState(false);
+  const [compatibility, setCompatibility] =
+    useState<InferenceCompatibility | null>(null);
+  const [compatibilityError, setCompatibilityError] = useState<string | null>(null);
+  const [compatibilityLoading, setCompatibilityLoading] = useState(false);
 
   const registry = models.data;
   const modelList = registry?.models ?? [];
   const recordingList = recordings.data?.recordings ?? [];
   const analysisList: AnalysisSummary[] = analyses.data?.analyses ?? [];
+  const nemotronConfigured =
+    systemInfo.data?.features.nemotron_explanations === true;
 
   useEffect(() => {
     if (modelName && modelList.some((m) => m.model_name === modelName)) return;
@@ -323,6 +440,38 @@ export function AIAnalysis() {
     if (recordingId && recordingList.some((r) => r.id === recordingId)) return;
     setRecordingId(recordingList[0]?.id ?? "");
   }, [recordingList, recordingId]);
+
+  useEffect(() => {
+    if (!recordingId || !modelName) {
+      setCompatibility(null);
+      setCompatibilityError(null);
+      return;
+    }
+    let cancelled = false;
+    setCompatibilityLoading(true);
+    setCompatibilityError(null);
+    api.recordings
+      .compatibility(recordingId, modelName)
+      .then((result) => {
+        if (!cancelled) setCompatibility(result);
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setCompatibility(null);
+          setCompatibilityError(
+            caught instanceof ApiError
+              ? caught.message
+              : "Recording compatibility could not be checked.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCompatibilityLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [recordingId, modelName]);
 
   useEffect(() => {
     if (selectedId) return;
@@ -372,13 +521,21 @@ export function AIAnalysis() {
   }, [selectedId, pending, detail?.status]);
 
   const selectedModel = modelList.find((m) => m.model_name === detail?.model_name);
+  const selectedRunModel = modelList.find((m) => m.model_name === modelName);
+  const selectedResearchStatus = selectedRunModel?.research_status ?? "experimental";
+  const falseAlarmsPerHour =
+    selectedRunModel?.evaluation_metadata?.test?.false_alarms_per_hour;
 
   async function startAnalysis() {
     if (!recordingId || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const created = await api.analyses.create(recordingId, modelName || undefined);
+      const created = await api.analyses.create(
+        recordingId,
+        modelName || undefined,
+        selectedResearchStatus === "experimental" && experimentalAcknowledged,
+      );
       setSelectedId(created.id);
       setDetail(created);
       analyses.reload();
@@ -444,6 +601,7 @@ export function AIAnalysis() {
                     {recordingList.map((recording) => (
                       <option key={recording.id} value={recording.id}>
                         {recording.original_filename} · {recording.channel_count ?? "?"} ch ·{" "}
+                        {formatHertz(recording.sampling_frequency)} ·{" "}
                         {formatDuration(recording.duration_seconds)}
                       </option>
                     ))}
@@ -453,12 +611,16 @@ export function AIAnalysis() {
                   Model
                   <select
                     value={modelName}
-                    onChange={(event) => setModelName(event.target.value)}
+                    onChange={(event) => {
+                      setModelName(event.target.value);
+                      setExperimentalAcknowledged(false);
+                    }}
                     className="mt-1 w-full rounded border border-border bg-navy-900 px-2 py-1.5 text-sm text-ink"
                   >
                     {modelList.map((model) => (
                       <option key={model.model_name} value={model.model_name}>
                         {model.model_name} · v{model.version}
+                        {` · ${model.research_status ?? "experimental"}`}
                         {model.is_active ? " · active" : ""}
                       </option>
                     ))}
@@ -467,7 +629,16 @@ export function AIAnalysis() {
                 <button
                   type="button"
                   onClick={startAnalysis}
-                  disabled={busy || !recordingId || !modelName}
+                  disabled={
+                    busy ||
+                    !recordingId ||
+                    !modelName ||
+                    compatibilityLoading ||
+                    !compatibility?.compatible ||
+                    (selectedResearchStatus === "experimental" &&
+                      !experimentalAcknowledged) ||
+                    selectedResearchStatus === "unusable"
+                  }
                   className="inline-flex items-center gap-2 rounded bg-cyan-accent/15 px-3 py-1.5 text-sm font-medium text-cyan-accent ring-1 ring-cyan-accent/40 hover:bg-cyan-accent/25 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {busy ? (
@@ -478,6 +649,68 @@ export function AIAnalysis() {
                   Start analysis
                 </button>
               </div>
+            )}
+            {compatibilityLoading && (
+              <p className="text-xs text-ink-muted">
+                Checking the selected recording against this model...
+              </p>
+            )}
+            {compatibilityError && (
+              <p role="alert" className="text-xs text-danger">
+                {compatibilityError}
+              </p>
+            )}
+            {compatibility && (
+              <div
+                className={`space-y-1 rounded border px-3 py-2 text-xs ${
+                  compatibility.compatible
+                    ? "border-ok/30 bg-ok/5 text-ink-muted"
+                    : "border-danger/30 bg-danger/5 text-danger"
+                }`}
+              >
+                <p className="font-semibold">
+                  {compatibility.compatible
+                    ? "Recording is compatible with this model."
+                    : "This recording cannot be analyzed by the selected model."}
+                </p>
+                {compatibility.blocking_reasons.map((reason) => (
+                  <p key={reason}>{reason}</p>
+                ))}
+                {compatibility.warnings.map((warning) => (
+                  <p key={warning}>{warning}</p>
+                ))}
+                <p className="text-[11px] opacity-80">{compatibility.note}</p>
+              </div>
+            )}
+            {selectedResearchStatus === "experimental" && (
+              <label className="flex items-start gap-2 rounded border border-warn/30 bg-warn/5 px-3 py-2 text-xs leading-5 text-warn">
+                <input
+                  type="checkbox"
+                  checked={experimentalAcknowledged}
+                  onChange={(event) =>
+                    setExperimentalAcknowledged(event.target.checked)
+                  }
+                  className="mt-1 accent-cyan-accent"
+                />
+                <span>
+                  I reviewed the available held-out evidence and acknowledge this
+                  checkpoint is experimental. Its output is for research only and
+                  may include false alarms or missed events.
+                </span>
+              </label>
+            )}
+            {selectedResearchStatus === "unusable" && (
+              <p role="alert" className="text-xs text-danger">
+                This checkpoint is marked unusable and cannot be selected for inference.
+              </p>
+            )}
+            {typeof falseAlarmsPerHour === "number" && (
+              <p className="rounded border border-warn/30 bg-warn/5 px-3 py-2 text-xs leading-5 text-warn">
+                The selected checkpoint reported {falseAlarmsPerHour.toFixed(1)} false
+                alarms per hour on its held-out test data. Treat its output as
+                experimental research only; this model is not validated for clinical
+                use.
+              </p>
             )}
             {error && (
               <p
@@ -573,7 +806,14 @@ export function AIAnalysis() {
             </p>
           )}
           {detail && (
-            <AnalysisDetailPanel key={detail.id} detail={detail} model={selectedModel} />
+            <div className="space-y-5">
+              <AnalysisDetailPanel detail={detail} model={selectedModel} />
+              <NemotronSummaryPanel
+                key={detail.id}
+                detail={detail}
+                configured={nemotronConfigured}
+              />
+            </div>
           )}
         </Card>
       </div>

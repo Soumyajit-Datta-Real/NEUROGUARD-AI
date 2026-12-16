@@ -44,6 +44,22 @@ class ChannelsResponse(BaseModel):
     channels: list[ChannelResponse]
 
 
+class InferenceCompatibilityResponse(BaseModel):
+    recording_id: str
+    model_name: str
+    model_version: str
+    compatible: bool
+    sampling_frequency: float | None
+    required_sampling_frequency: float
+    required_channels: list[str]
+    missing_channels: list[str]
+    ignored_channels: list[str]
+    blocking_reasons: list[str]
+    warnings: list[str]
+    transformations_applied: list[str]
+    note: str
+
+
 class RecordingListResponse(BaseModel):
     recordings: list[RecordingSummary]
     total: int
@@ -61,6 +77,12 @@ class AnnotationItem(BaseModel):
     end: float
     description: str
     source: str = "edf"
+
+
+class AnnotationCreateRequest(BaseModel):
+    onset: float = Field(ge=0)
+    duration: float = Field(gt=0)
+    description: str = Field(default="", max_length=512)
 
 
 class AnnotationsResponse(BaseModel):

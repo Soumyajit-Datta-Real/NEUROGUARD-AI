@@ -17,19 +17,22 @@ from app.db.models import Recording
 from app.eeg import annotations as annotation_reader
 from app.eeg import service
 from app.eeg.loader import EegReadError, read_header
+from app.eeg.service import summarize
 from app.eeg.storage import UploadRejected, delete_stored, store_upload
+from app.inference import predictor, registry
 from app.processing import engine as processing
 from app.processing.config import ProcessingConfig, ProcessingError
 from app.schemas.eeg import (
+    AnnotationCreateRequest,
     AnnotationItem,
     AnnotationsResponse,
     ChannelsResponse,
     DeleteResponse,
+    InferenceCompatibilityResponse,
     RecordingDetail,
     RecordingListResponse,
 )
 from app.schemas.processing import SegmentRequest, SegmentResponse, SignalWindowResponse
-from app.eeg.service import summarize
 
 router = APIRouter()
 log = get_logger(__name__)
@@ -220,6 +223,49 @@ def get_recording(recording_id: str, db: DbSession) -> RecordingDetail:
 
 
 @router.get(
+    "/{recording_id}/compatibility",
+    response_model=InferenceCompatibilityResponse,
+    summary="Check recording compatibility with a registered model",
+)
+def get_inference_compatibility(
+    recording_id: str,
+    db: DbSession,
+    model_name: str | None = Query(None),
+) -> InferenceCompatibilityResponse:
+    recording = service.get_recording(db, recording_id)
+    if recording is None:
+        raise HTTPException(status_code=404, detail="Recording not found.")
+    try:
+        entry = (
+            registry.get_entry(model_name)
+            if model_name
+            else registry.active_entry()
+        )
+    except registry.RegistryError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.reason) from exc
+    if entry is None:
+        detail = (
+            f"Model '{model_name}' is not registered."
+            if model_name
+            else "No active model is registered."
+        )
+        raise HTTPException(status_code=409 if not model_name else 404, detail=detail)
+    channel_info = service.channels_of(recording)
+    report = predictor.compatibility_report(
+        recording.file_format,
+        recording.sampling_frequency,
+        [channel.name for channel in channel_info],
+        entry,
+        duration_seconds=recording.duration_seconds,
+        channel_sampling_frequencies={
+            channel.name: channel.sampling_frequency for channel in channel_info
+        },
+        recording_warnings=service.detail(recording).channel_warnings,
+    )
+    return InferenceCompatibilityResponse(recording_id=recording.id, **report)
+
+
+@router.get(
     "/{recording_id}/channels",
     response_model=ChannelsResponse,
     summary="Channel information",
@@ -247,6 +293,63 @@ def get_annotations(recording_id: str, db: DbSession) -> AnnotationsResponse:
         raise HTTPException(status_code=404, detail="Recording not found.")
     rows = service.annotations_of(db, recording.id)
     return _annotations_response(recording, rows)
+
+
+@router.post(
+    "/{recording_id}/annotations",
+    response_model=AnnotationsResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a researcher annotation without replacing imported labels",
+)
+def add_annotation(
+    recording_id: str,
+    payload: AnnotationCreateRequest,
+    db: DbSession,
+) -> AnnotationsResponse:
+    recording = service.get_recording(db, recording_id)
+    if recording is None:
+        raise HTTPException(status_code=404, detail="Recording not found.")
+    end = payload.onset + payload.duration
+    if recording.duration_seconds is not None and end > recording.duration_seconds:
+        raise HTTPException(
+            status_code=422,
+            detail="The annotation must end within the recording duration.",
+        )
+    service.add_researcher_annotation(
+        db,
+        recording,
+        onset=payload.onset,
+        duration=payload.duration,
+        description=payload.description.strip(),
+    )
+    return _annotations_response(recording, service.annotations_of(db, recording.id))
+
+
+@router.delete(
+    "/{recording_id}/annotations/{annotation_id}",
+    response_model=AnnotationsResponse,
+    summary="Delete a researcher-added annotation",
+)
+def remove_annotation(
+    recording_id: str,
+    annotation_id: str,
+    db: DbSession,
+) -> AnnotationsResponse:
+    recording = service.get_recording(db, recording_id)
+    if recording is None:
+        raise HTTPException(status_code=404, detail="Recording not found.")
+    result = service.delete_researcher_annotation(db, recording_id, annotation_id)
+    if result == "missing":
+        raise HTTPException(status_code=404, detail="Researcher annotation not found.")
+    if result == "protected":
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Imported annotations are preserved; only researcher-added "
+                "annotations can be deleted."
+            ),
+        )
+    return _annotations_response(recording, service.annotations_of(db, recording.id))
 
 
 @router.post(

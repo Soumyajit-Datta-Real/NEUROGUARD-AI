@@ -39,11 +39,23 @@ class ModelComparisonRow(BaseModel):
     headline: dict[str, Any] = Field(default_factory=dict)
 
 
+class ModelResearchSummary(BaseModel):
+    model_name: str
+    model_version: str
+    dataset: str
+    partition: str
+    evaluation_count: int
+    mean_event_sensitivity: float | None = None
+    mean_event_f1: float | None = None
+    mean_false_alarms_per_hour: float | None = None
+
+
 class ResearchMetricsResponse(BaseModel):
     total: int
     latest_evaluation_id: str | None = None
     evaluations: list[EvaluationSummary] = Field(default_factory=list)
     selected: EvaluationDetail | None = None
     comparison: list[ModelComparisonRow] = Field(default_factory=list)
+    model_summaries: list[ModelResearchSummary] = Field(default_factory=list)
     note: str | None = None
     disclaimer: str = "Research finding only. Not a medical diagnosis."

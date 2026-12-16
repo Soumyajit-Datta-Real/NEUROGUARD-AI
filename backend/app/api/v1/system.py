@@ -26,7 +26,6 @@ _REQUIRED = [
     ("scipy", "filters"),
     ("pandas", "feature tables"),
     ("mne", "EDF/EDF+ loading"),
-    ("sklearn", "metrics and baseline model"),
     ("torch", "deep learning"),
     ("reportlab", "PDF reports"),
 ]
@@ -98,6 +97,7 @@ def system_info() -> SystemInfoResponse:
             "eeg_upload": True,
             "eeg_workstation": True,
             "ai_inference": True,
+            "nemotron_explanations": bool((settings.nvidia_api_key or "").strip()),
             "explainability": True,
             "signal_quality": True,
             "annotation_comparison": True,

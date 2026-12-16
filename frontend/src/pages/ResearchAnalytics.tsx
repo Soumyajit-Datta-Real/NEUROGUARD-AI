@@ -200,6 +200,53 @@ export function ResearchAnalytics() {
 
       {data && data.total === 0 && <EmptyState />}
 
+      {data && data.model_summaries.length > 0 && (
+        <Card
+          title="Across stored evaluations"
+          subtitle="Unweighted means across saved runs sharing the same model, dataset, and partition. Each run contributes equally."
+        >
+          <ScrollTable>
+            <thead className="bg-navy-900 text-ink-dim">
+              <tr>
+                <th className="px-3 py-2 font-medium">Model / dataset</th>
+                <th className="px-3 py-2 font-medium">Partition</th>
+                <th className="px-3 py-2 font-medium">Runs</th>
+                <th className="px-3 py-2 font-medium">Mean sensitivity</th>
+                <th className="px-3 py-2 font-medium">Mean event F1</th>
+                <th className="px-3 py-2 font-medium">Mean false alarms/hour</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-soft text-ink-muted">
+              {data.model_summaries.map((summary) => (
+                <tr
+                  key={`${summary.model_name}-${summary.model_version}-${summary.dataset}-${summary.partition}`}
+                >
+                  <td className="px-3 py-2">
+                    <span className="font-mono text-ink">
+                      {summary.model_name} v{summary.model_version}
+                    </span>
+                    <span className="block text-[10px] text-ink-dim">
+                      {summary.dataset}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2">{summary.partition}</td>
+                  <td className="px-3 py-2 font-mono">{summary.evaluation_count}</td>
+                  <td className="px-3 py-2 font-mono">
+                    {pct(summary.mean_event_sensitivity)}
+                  </td>
+                  <td className="px-3 py-2 font-mono">
+                    {pct(summary.mean_event_f1)}
+                  </td>
+                  <td className="px-3 py-2 font-mono">
+                    {num(summary.mean_false_alarms_per_hour)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </ScrollTable>
+        </Card>
+      )}
+
       {data && data.total > 0 && !selected && !loading && (
         <Card title="No evaluation selected">
           <p className="text-sm text-ink-muted">

@@ -62,7 +62,7 @@ class Recording(Base):
 
 
 class ExpertAnnotation(Base):
-    """One expert annotation read from the stored EDF+ file."""
+    """A reference or researcher annotation with source provenance."""
 
     __tablename__ = "expert_annotations"
 
