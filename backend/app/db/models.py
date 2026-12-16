@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -56,6 +56,28 @@ class Recording(Base):
 
     owner: Mapped[User | None] = relationship(back_populates="recordings")
     analyses: Mapped[list["Analysis"]] = relationship(back_populates="recording")
+    annotations: Mapped[list["ExpertAnnotation"]] = relationship(
+        back_populates="recording", cascade="all, delete-orphan"
+    )
+
+
+class ExpertAnnotation(Base):
+    """One expert annotation read from the stored EDF+ file."""
+
+    __tablename__ = "expert_annotations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    recording_id: Mapped[str] = mapped_column(
+        ForeignKey("recordings.id"), index=True
+    )
+    onset: Mapped[float] = mapped_column(Float)
+    duration: Mapped[float] = mapped_column(Float)
+    end: Mapped[float] = mapped_column(Float)
+    description: Mapped[str] = mapped_column(String(512), default="")
+    source: Mapped[str] = mapped_column(String(32), default="edf")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    recording: Mapped[Recording] = relationship(back_populates="annotations")
 
 
 class Analysis(Base):
@@ -72,6 +94,25 @@ class Analysis(Base):
 
     recording: Mapped[Recording] = relationship(back_populates="analyses")
     events: Mapped[list["CandidateEvent"]] = relationship(back_populates="analysis")
+    window_scores: Mapped[list["WindowScore"]] = relationship(
+        back_populates="analysis", cascade="all, delete-orphan"
+    )
+
+
+class WindowScore(Base):
+    """Stored per-window model scores for one analysis."""
+
+    __tablename__ = "window_scores"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    analysis_id: Mapped[str] = mapped_column(ForeignKey("analyses.id"), index=True)
+    onset: Mapped[float] = mapped_column(Float)
+    end: Mapped[float] = mapped_column(Float)
+    probability: Mapped[float] = mapped_column(Float)
+    smoothed_probability: Mapped[float] = mapped_column(Float)
+    positive: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    analysis: Mapped[Analysis] = relationship(back_populates="window_scores")
 
 
 class CandidateEvent(Base):
@@ -110,6 +151,25 @@ class Report(Base):
     analysis_id: Mapped[str] = mapped_column(ForeignKey("analyses.id"), index=True)
     report_location: Mapped[str] = mapped_column(String(1024))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class ResearchEvaluation(Base):
+    """One held-out evaluation run with its measured metrics."""
+
+    __tablename__ = "research_evaluations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    model_name: Mapped[str] = mapped_column(String(128), index=True)
+    model_version: Mapped[str] = mapped_column(String(32), default="")
+    architecture: Mapped[str] = mapped_column(String(64), default="")
+    dataset: Mapped[str] = mapped_column(String(128), default="")
+    partition: Mapped[str] = mapped_column(String(32), default="test")
+    seed: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    split_seed: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    threshold: Mapped[float] = mapped_column(Float)
+    processing_seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    metrics: Mapped[str] = mapped_column(Text, default="{}")
 
 
 class AuditLog(Base):

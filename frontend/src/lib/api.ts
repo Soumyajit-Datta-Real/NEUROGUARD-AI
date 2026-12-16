@@ -27,18 +27,110 @@ export type SystemInfo = {
   features: Record<string, boolean>;
 };
 
+export type CalibrationReport = {
+  samples: number;
+  positives: number;
+  brier_score: number;
+  ece: number;
+};
+
 export type ModelRegistryEntry = {
   model_name: string;
   architecture: string;
   version: string;
   training_dataset?: string;
   checkpoint_location?: string;
+  channels?: string[];
+  threshold?: number;
+  event_config?: Record<string, number>;
+  feature_spec?: Record<string, unknown>;
+  created_at?: string;
+  is_active?: boolean;
+  evaluation_metadata?: {
+    seed?: number | null;
+    split_seed?: number | null;
+    partition?: string;
+    note?: string;
+    test?: Record<string, unknown>;
+    calibration?: {
+      method?: string;
+      bins?: Record<string, CalibrationReport>;
+    };
+  };
 };
 
 export type ModelRegistry = {
   models: ModelRegistryEntry[];
   active_model_id: string | null;
   note?: string;
+};
+
+export type ChannelContribution = {
+  channel: string;
+  contribution: number;
+  share: number;
+};
+
+export type CandidateEvent = {
+  id: string;
+  start_time: number;
+  end_time: number;
+  predicted_class: string;
+  model_score: number;
+  uncertainty: number | null;
+  relevant_channels: ChannelContribution[] | null;
+};
+
+export type SignalQualitySummary = {
+  windows_checked: number;
+  flagged_windows: number;
+  flat_window_count: number;
+  high_amplitude_window_count: number;
+  flat_by_channel: Record<string, number>;
+  high_amplitude_by_channel: Record<string, number>;
+  thresholds: { flat_std_uv: number; high_ptp_uv: number };
+  warnings: string[];
+};
+
+export type ScoringSummary = {
+  threshold: number;
+  event_config: Record<string, number>;
+  windows_scored: number;
+  positive_windows: number;
+  max_smoothed_probability: number;
+  mean_smoothed_probability: number;
+  event_count: number;
+  duration_seconds: number;
+  hours: number;
+  events_per_hour: number | null;
+  uncertainty_method?: string;
+  attribution_method?: string;
+  quality?: SignalQualitySummary;
+};
+
+export type AnalysisSummary = {
+  id: string;
+  recording_id: string;
+  recording_filename: string | null;
+  model_id: string | null;
+  model_name: string | null;
+  model_version: string | null;
+  status: string;
+  error_message: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  event_count: number;
+  scoring: ScoringSummary | null;
+  disclaimer: string;
+};
+
+export type AnalysisDetail = AnalysisSummary & {
+  events: CandidateEvent[];
+};
+
+export type AnalysisList = {
+  analyses: AnalysisSummary[];
+  total: number;
 };
 
 export type ChannelInfo = {
@@ -101,6 +193,20 @@ export type SignalChannelData = {
   data: number[];
 };
 
+export type SignalChannelQuality = {
+  name: string;
+  std: number;
+  peak_to_peak: number;
+  flags: string[];
+};
+
+export type SignalQualityResponse = {
+  thresholds: Record<string, number>;
+  flagged_channels: string[];
+  channels: SignalChannelQuality[];
+  warnings: string[];
+};
+
 export type SignalWindow = {
   recording_id: string;
   start_seconds: number;
@@ -112,6 +218,448 @@ export type SignalWindow = {
   channels: SignalChannelData[];
   config: ProcessingSettings;
   warnings: string[];
+  quality?: SignalQualityResponse | null;
+};
+
+export type RecordingAnnotation = {
+  id?: string | null;
+  onset: number;
+  duration: number;
+  end: number;
+  description: string;
+  source?: string;
+};
+
+export type AnnotationsResponse = {
+  recording_id: string;
+  file_format: string;
+  annotation_count: number;
+  annotations: RecordingAnnotation[];
+  note: string;
+};
+
+export type WindowComparison = {
+  available: boolean;
+  rule: string;
+  threshold: number | null;
+  window_overlap_fraction: number;
+  total_windows: number;
+  expert_positive_windows: number;
+  predicted_positive_windows: number;
+  true_positive: number;
+  false_positive: number;
+  false_negative: number;
+  true_negative: number;
+  sensitivity: number | null;
+  precision: number | null;
+  specificity: number | null;
+  f1: number | null;
+  accuracy: number | null;
+  note: string | null;
+};
+
+export type AnnotationComparison = {
+  analysis_id: string;
+  recording_id: string;
+  annotations_available: boolean;
+  annotations: RecordingAnnotation[];
+  events: CandidateEvent[];
+  rule: string;
+  match_mode: "any" | "one_to_one";
+  min_overlap_seconds: number;
+  min_annotation_coverage: number;
+  min_event_coverage: number;
+  matches: Array<{
+    event_index: number;
+    annotation_index: number;
+    overlap_seconds: number;
+    annotation_coverage: number;
+    event_coverage: number;
+    event_start: number;
+    event_end: number;
+    annotation_onset: number;
+    annotation_end: number;
+    description: string;
+  }>;
+  missed_annotations: RecordingAnnotation[];
+  extra_events: CandidateEvent[];
+  summary: {
+    annotations: number;
+    events: number;
+    matched_annotations: number;
+    missed_annotations: number;
+    matched_events: number;
+    extra_events: number;
+  };
+  window_comparison: WindowComparison;
+  disclaimer: string;
+};
+
+export type ComparisonQuery = {
+  minOverlapSeconds?: number;
+  minAnnotationCoverage?: number;
+  minEventCoverage?: number;
+  matchMode?: "any" | "one_to_one";
+  windowOverlapFraction?: number;
+};
+
+export type ConfidenceInterval = [number, number] | null;
+
+export type ResearchHeadline = {
+  auroc: number | null;
+  auprc: number | null;
+  specificity: number | null;
+  precision: number | null;
+  recall: number | null;
+  f1: number | null;
+  accuracy?: number | null;
+  balanced_accuracy?: number | null;
+  event_sensitivity?: number | null;
+  event_precision?: number | null;
+  event_f1?: number | null;
+  false_alarms?: number;
+  false_alarms_per_hour?: number | null;
+  processing_seconds?: number;
+};
+
+export type ResearchWindowMetrics = {
+  samples: number;
+  positives: number;
+  negatives: number;
+  true_positive: number;
+  false_positive: number;
+  false_negative: number;
+  true_negative: number;
+  confusion_matrix: number[][];
+  confusion_labels: string[];
+  threshold: number;
+  auroc: number | null;
+  auprc: number | null;
+  sensitivity: number | null;
+  specificity: number | null;
+  precision: number | null;
+  f1: number | null;
+  accuracy: number | null;
+  balanced_accuracy: number | null;
+  roc_curve: { fpr: number[]; tpr: number[]; thresholds: Array<number | null> };
+  precision_recall_curve: {
+    recall: number[];
+    precision: number[];
+    thresholds: Array<number | null>;
+  };
+};
+
+export type EventMatch = {
+  record: string;
+  subject: string;
+  seizure: [number, number];
+  detected: boolean;
+  event: [number, number] | null;
+  delay_seconds: number | null;
+};
+
+export type ResearchEventMetrics = {
+  hours: number;
+  seizures: number;
+  detected: number;
+  sensitivity: number | null;
+  precision: number | null;
+  f1: number | null;
+  predicted_events: number;
+  false_alarms: number;
+  false_alarms_per_hour: number | null;
+  detection_delay_seconds: {
+    median: number;
+    mean: number;
+    min: number;
+    max: number;
+  } | null;
+  matches: EventMatch[];
+};
+
+export type ResearchCalibration = {
+  method: string;
+  bin_count: number;
+  samples: number;
+  positives: number;
+  brier_score: number;
+  ece: number;
+  bins: number;
+  reliability: Array<{
+    bin_lower: number;
+    bin_upper: number;
+    count: number;
+    mean_probability: number | null;
+    observed_rate: number | null;
+  }>;
+};
+
+export type ResearchConfidenceIntervals = {
+  method: string;
+  n_boot: number;
+  seed: number;
+  window_metrics: Record<string, ConfidenceInterval>;
+  event_metrics: Record<string, ConfidenceInterval>;
+};
+
+export type PerSubjectRow = {
+  subject: string;
+  records: number;
+  hours: number;
+  seizures: number;
+  detected: number;
+  sensitivity: number | null;
+  precision: number | null;
+  f1: number | null;
+  predicted_events: number;
+  false_alarms: number;
+  false_alarms_per_hour: number | null;
+  detection_delay_seconds: { median: number; mean: number; min: number; max: number } | null;
+  windows: number;
+  seizure_windows: number;
+  background_windows: number;
+  window_true_positive: number;
+  window_false_positive: number;
+  window_false_negative: number;
+  window_true_negative: number;
+  window_precision: number | null;
+  window_recall: number | null;
+  window_specificity: number | null;
+  window_f1: number | null;
+  window_accuracy: number | null;
+  window_auroc: number | null;
+  window_auprc: number | null;
+};
+
+export type PerRecordingRow = {
+  record: string;
+  subject: string;
+  hours: number;
+  windows: number;
+  seizure_windows: number;
+  background_windows: number;
+  seizures: number;
+  detected: number;
+  event_sensitivity: number | null;
+  event_precision: number | null;
+  event_f1: number | null;
+  predicted_events: number;
+  false_alarms: number;
+  false_alarms_per_hour: number | null;
+  detection_delay_seconds: { median: number; mean: number; min: number; max: number } | null;
+  window_true_positive: number;
+  window_false_positive: number;
+  window_false_negative: number;
+  window_true_negative: number;
+  window_precision: number | null;
+  window_recall: number | null;
+  window_specificity: number | null;
+  window_f1: number | null;
+  window_accuracy: number | null;
+  window_auroc: number | null;
+  window_auprc: number | null;
+};
+
+export type ErrorWindow = {
+  record: string;
+  subject: string;
+  onset: number;
+  end: number;
+  probability: number;
+  label: string;
+};
+
+export type ResearchErrorAnalysis = {
+  missed_seizures: EventMatch[];
+  false_alarm_count: number;
+  false_alarm_events: Array<{
+    record: string;
+    subject: string;
+    start: number;
+    stop: number;
+    duration_seconds: number;
+  }>;
+  highest_probability_background_windows: ErrorWindow[];
+  lowest_probability_seizure_windows: ErrorWindow[];
+};
+
+export type ResearchMetricsPayload = {
+  schema_version?: number;
+  generated_at?: string;
+  dataset?: string;
+  partition?: string;
+  model?: { name: string; version: string; architecture: string };
+  threshold?: number;
+  event_config?: {
+    smooth_windows: number;
+    min_event_seconds: number;
+    merge_gap_seconds: number;
+  };
+  split?: { seed?: number | null; cases?: Record<string, string[]> };
+  processing_seconds?: number;
+  headline?: ResearchHeadline;
+  confidence_intervals?: ResearchConfidenceIntervals;
+  window_metrics?: ResearchWindowMetrics;
+  event_metrics?: ResearchEventMetrics;
+  calibration?: ResearchCalibration;
+  per_subject?: PerSubjectRow[];
+  per_recording?: PerRecordingRow[];
+  error_analysis?: ResearchErrorAnalysis;
+};
+
+export type EvaluationSummary = {
+  id: string;
+  model_name: string;
+  model_version: string;
+  architecture: string;
+  dataset: string;
+  partition: string;
+  seed: number | null;
+  split_seed: number | null;
+  threshold: number;
+  processing_seconds: number;
+  created_at: string;
+  headline: ResearchHeadline;
+};
+
+export type EvaluationDetail = EvaluationSummary & {
+  confidence_intervals: ResearchConfidenceIntervals | null;
+  metrics: ResearchMetricsPayload;
+};
+
+export type ModelComparisonRow = {
+  evaluation_id: string;
+  model_name: string;
+  model_version: string;
+  seed: number | null;
+  threshold: number;
+  processing_seconds: number;
+  created_at: string;
+  headline: ResearchHeadline;
+};
+
+export type ResearchMetricsResponse = {
+  total: number;
+  latest_evaluation_id: string | null;
+  evaluations: EvaluationSummary[];
+  selected: EvaluationDetail | null;
+  comparison: ModelComparisonRow[];
+  note: string | null;
+  disclaimer: string;
+};
+
+export type ReportSummary = {
+  id: string;
+  analysis_id: string;
+  recording_id: string;
+  recording_filename: string | null;
+  model_name: string | null;
+  model_version: string | null;
+  created_at: string;
+  download_url: string;
+  size_bytes: number | null;
+  disclaimer: string;
+};
+
+export type ReportList = {
+  reports: ReportSummary[];
+  total: number;
+  disclaimer: string;
+};
+
+export type CheckpointFile = {
+  name: string;
+  size_bytes: number;
+};
+
+export type CheckpointSummary = {
+  path: string;
+  checkpoint_location: string;
+  architecture: string;
+  description: string;
+  dataset: string | null;
+  labels: string[];
+  channel_count: number | null;
+  input_shape: number[] | null;
+  threshold: number | null;
+  seed: number | null;
+  split_seed: number | null;
+  best_epoch: number | null;
+  epochs_run: number | null;
+  generated_at: string | null;
+  modified_at: string;
+  size_bytes: number;
+  files: CheckpointFile[];
+  training_config: Record<string, unknown>;
+  split: Record<string, unknown> | null;
+  validation_metrics: Record<string, unknown> | null;
+  test_metrics: Record<string, unknown> | null;
+  registered_model_name: string | null;
+  registered_version: string | null;
+  is_active: boolean;
+  inference_compatible: boolean;
+};
+
+export type ArchitectureSummary = {
+  architecture: string;
+  description: string;
+  checkpoint_count: number;
+  datasets: string[];
+  registered_models: string[];
+};
+
+export type TrainingRoleStatus = {
+  required_role: string;
+  header: string;
+  configured: boolean;
+  authorized: boolean;
+};
+
+export type TrainingRecipe = {
+  id: string;
+  model: string;
+  dataset: string;
+  label: string;
+  available: boolean;
+};
+
+export type TrainingJob = {
+  id: string;
+  recipe: string;
+  run_name: string;
+  output_folder: string;
+  seeds: number[];
+  epochs: number | null;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+  error: string | null;
+};
+
+export type TrainingRequest = {
+  recipe: string;
+  run_name: string;
+  seeds: number[];
+  epochs?: number | null;
+};
+
+export type ModelLabResponse = {
+  architectures: ArchitectureSummary[];
+  registered_models: ModelRegistryEntry[];
+  active_model_id: string | null;
+  checkpoints: CheckpointSummary[];
+  evaluations: EvaluationSummary[];
+  training: TrainingRoleStatus;
+  training_recipes: TrainingRecipe[];
+  training_jobs: TrainingJob[];
+  note: string;
+  disclaimer: string;
+};
+
+export type ModelUnregisterResponse = {
+  model_name: string;
+  unregistered: boolean;
+  was_active: boolean;
 };
 
 export type SignalQuery = {
@@ -185,8 +733,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
-      headers: { Accept: "application/json", ...(init?.headers ?? {}) },
       ...init,
+      headers: { Accept: "application/json", ...(init?.headers ?? {}) },
     });
   } catch {
     throw new ApiError(
@@ -257,10 +805,98 @@ export const api = {
   health: () => request<HealthResponse>("/health"),
   systemInfo: () => request<SystemInfo>("/system/info"),
   models: () => request<ModelRegistry>("/models"),
+  modelLab: (adminToken?: string) =>
+    request<ModelLabResponse>("/models/lab", {
+      headers: adminToken ? { "X-Admin-Token": adminToken } : {},
+    }),
+  startTraining: (payload: TrainingRequest, adminToken: string) =>
+    request<TrainingJob>("/models/lab/training", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Admin-Token": adminToken,
+      },
+      body: JSON.stringify(payload),
+    }),
+  registerModel: (
+    payload: {
+      model_name: string;
+      version: string;
+      model_dir: string;
+      training_dataset?: string;
+      activate?: boolean;
+    },
+  ) =>
+    request<ModelRegistryEntry>("/models/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  activateModel: (modelName: string) =>
+    request<ModelRegistryEntry>(
+      `/models/${encodeURIComponent(modelName)}/activate`,
+      { method: "POST" },
+    ),
+  unregisterModel: (modelName: string) =>
+    request<ModelUnregisterResponse>(
+      `/models/${encodeURIComponent(modelName)}`,
+      { method: "DELETE" },
+    ),
+  analyses: {
+    list: (recordingId?: string) =>
+      request<AnalysisList>(
+        recordingId
+          ? `/analyses?recording_id=${encodeURIComponent(recordingId)}`
+          : "/analyses",
+      ),
+    get: (id: string) => request<AnalysisDetail>(`/analyses/${id}`),
+    comparison: (id: string, query: ComparisonQuery = {}) => {
+      const params = new URLSearchParams({
+        min_overlap_seconds: String(query.minOverlapSeconds ?? 0),
+        min_annotation_coverage: String(query.minAnnotationCoverage ?? 0),
+        min_event_coverage: String(query.minEventCoverage ?? 0),
+        match_mode: query.matchMode ?? "any",
+        window_overlap_fraction: String(query.windowOverlapFraction ?? 0.5),
+      });
+      return request<AnnotationComparison>(
+        `/analyses/${id}/comparison?${params.toString()}`,
+      );
+    },
+    create: (recordingId: string, modelName?: string) =>
+      request<AnalysisDetail>("/analyses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recording_id: recordingId,
+          ...(modelName ? { model_name: modelName } : {}),
+        }),
+      }),
+    createReport: (analysisId: string) =>
+      request<ReportSummary>(`/analyses/${analysisId}/report`, {
+        method: "POST",
+      }),
+  },
+  researchMetrics: (evaluationId?: string) =>
+    request<ResearchMetricsResponse>(
+      evaluationId
+        ? `/research/metrics?evaluation_id=${encodeURIComponent(evaluationId)}`
+        : "/research/metrics",
+    ),
+  reports: {
+    list: () => request<ReportList>("/reports"),
+    downloadUrl: (report: ReportSummary) =>
+      `${API_BASE_URL.replace(/\/api\/v1$/, "")}${report.download_url}`,
+  },
   recordings: {
     list: () => request<RecordingList>("/eeg"),
     get: (id: string) => request<RecordingDetail>(`/eeg/${id}`),
     channels: (id: string) => request<ChannelsResponse>(`/eeg/${id}/channels`),
+    annotations: (id: string) =>
+      request<AnnotationsResponse>(`/eeg/${id}/annotations`),
+    importAnnotations: (id: string) =>
+      request<AnnotationsResponse>(`/eeg/${id}/annotations/import`, {
+        method: "POST",
+      }),
     remove: (id: string) =>
       request<{ deleted: boolean; recording_id: string }>(`/eeg/${id}`, {
         method: "DELETE",

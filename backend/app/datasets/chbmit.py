@@ -74,6 +74,7 @@ NON_EEG_MARKERS = ("ECG", "EKG", "VNS")
 DUMMY_CHANNEL_RE = re.compile(r"^[.\-]+\d*$")
 
 RECORD_PATH_RE = re.compile(r"^(chb\d{2})/(chb\d{2}[a-z]?_\d{2}\+?\.edf)$")
+SUMMARY_RECORD_RE = re.compile(r"^(chb\d{2})[a-z]?_\d{2}\+?\.edf$", re.IGNORECASE)
 SEIZURE_LINE_RE = re.compile(
     r"Seizure(?:\s+\d+)?\s+(Start|End) Time:\s*(\d+)\s*seconds?", re.IGNORECASE
 )
@@ -503,6 +504,42 @@ def load_summary(
     if verify:
         _verify_in_manifest(target, rel_path, load_manifest(target))
     return parse_summary(path.read_text(encoding="utf-8", errors="replace"), case)
+
+
+def summary_annotations(
+    dataset_dir: Path, file_name: str, *, case: str | None = None
+) -> list[dict[str, object]]:
+    """Return seizure annotations for one CHB-MIT record from its summary file."""
+    name = Path(file_name).name
+    match = SUMMARY_RECORD_RE.fullmatch(name)
+    if match is None:
+        raise DatasetError(
+            "The recording filename is not a CHB-MIT record name (expected chbNN_MM.edf)."
+        )
+    resolved = validate_case((case or match.group(1)).lower())
+    if match.group(1).lower() != resolved:
+        raise DatasetError(
+            f"The recording filename {name} does not belong to case {resolved}."
+        )
+    path = Path(dataset_dir) / resolved / f"{resolved}-summary.txt"
+    if not path.is_file():
+        raise DatasetError(f"CHB-MIT summary file not found: {path}")
+    entries = parse_summary(
+        path.read_text(encoding="utf-8", errors="replace"), resolved
+    )
+    entry = entries.get(name)
+    if entry is None:
+        raise DatasetError(f"{name} is not listed in {path.name}.")
+    return [
+        {
+            "onset": float(item.start),
+            "duration": float(item.end - item.start),
+            "end": float(item.end),
+            "description": "Seizure",
+            "source": "chbmit-summary",
+        }
+        for item in entry.seizures
+    ]
 
 
 # ---------------------------------------------------------------------------

@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
@@ -31,7 +32,7 @@ class Settings(BaseSettings):
     environment: str = "development"
 
     database_url: str = "sqlite:///./data/neuroguard.db"
-    cors_origins: list[str] = [
+    cors_origins: Annotated[list[str], NoDecode] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     ]
@@ -42,6 +43,7 @@ class Settings(BaseSettings):
     report_dir: Path = Path("./reports")
 
     max_upload_mb: int = 512
+    admin_token: str | None = None
 
     @field_validator("cors_origins", mode="before")
     @classmethod

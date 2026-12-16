@@ -158,6 +158,9 @@ def _evaluation_metadata(metrics: dict[str, Any], checkpoint: dict[str, Any]) ->
         evaluation["test"] = {key: test.get(key) for key in keep if key in test}
     if isinstance(metrics.get("note"), str):
         evaluation["note"] = metrics["note"]
+    calibration = checkpoint.get("calibration") or metrics.get("calibration")
+    if isinstance(calibration, dict):
+        evaluation["calibration"] = calibration
     return evaluation
 
 
@@ -330,3 +333,37 @@ def set_active(db: Session, model_name: str) -> dict[str, Any]:
     db.add(AuditLog(action="model.activate", resource_id=row.id, detail=model_name))
     db.commit()
     return entry
+
+
+def unregister_model(db: Session, model_name: str) -> dict[str, Any]:
+    """Remove a model from the registry. Checkpoint files stay on disk."""
+    with _LOCK:
+        payload = load_registry()
+        target = next(
+            (item for item in payload["models"] if item.get("model_name") == model_name),
+            None,
+        )
+        if target is None:
+            raise RegistryError(f"Model '{model_name}' is not registered.", 404)
+        was_active = payload.get("active_model_id") == model_name or bool(
+            target.get("is_active")
+        )
+        payload["models"] = [
+            item for item in payload["models"] if item.get("model_name") != model_name
+        ]
+        if was_active:
+            payload["active_model_id"] = None
+        _write(payload)
+
+    row = db.scalar(select(Model).where(Model.model_name == model_name))
+    if row is not None:
+        row.is_active = 0
+    db.add(
+        AuditLog(
+            action="model.unregister",
+            resource_id=row.id if row is not None else model_name,
+            detail=model_name,
+        )
+    )
+    db.commit()
+    return {"model_name": model_name, "unregistered": True, "was_active": was_active}

@@ -54,6 +54,47 @@ def test_roc_auc_needs_both_classes() -> None:
         metrics.roc_auc_binary([0, 2], [0.2, 0.3])
 
 
+def test_average_precision_known_values() -> None:
+    # Ranked labels P, N, N, P: precision 1 at recall 0.5 and precision 0.5
+    # at recall 1.0 -> AP = 0.5 * 1.0 + 0.5 * 0.5 = 0.75.
+    assert metrics.average_precision_binary([1, 0, 0, 1], [0.9, 0.8, 0.7, 0.6]) == pytest.approx(
+        0.75
+    )
+    assert metrics.average_precision_binary([0, 1], [0.2, 0.8]) == pytest.approx(1.0)
+    # Tied scores are one threshold: one positive and one negative -> 0.5.
+    assert metrics.average_precision_binary([0, 1], [0.5, 0.5]) == pytest.approx(0.5)
+
+
+def test_curves_have_expected_points_and_can_be_downsampled() -> None:
+    truth = [0, 0, 1, 1]
+    scores = [0.1, 0.4, 0.35, 0.8]
+    roc = metrics.roc_curve_binary(truth, scores, max_points=200)
+    assert roc["fpr"][0] == 0.0 and roc["tpr"][0] == 0.0
+    assert roc["fpr"][-1] == 1.0 and roc["tpr"][-1] == 1.0
+    assert roc["thresholds"][0] is None
+    assert all(0.0 <= value <= 1.0 for value in roc["fpr"] + roc["tpr"])
+
+    pr = metrics.precision_recall_curve_binary(truth, scores, max_points=200)
+    assert pr["recall"][0] == 0.0 and pr["precision"][0] == 1.0
+    assert pr["recall"][-1] == 1.0
+    assert pr["precision"][-1] == pytest.approx(0.5)
+    small = metrics.roc_curve_binary(truth, scores, max_points=3)
+    assert len(small["fpr"]) <= 3
+
+
+def test_binary_threshold_summary_counts() -> None:
+    report = metrics.binary_threshold_summary([0, 0, 1, 1], [0.1, 0.4, 0.7, 0.2], 0.5)
+    assert report["true_positive"] == 1
+    assert report["false_positive"] == 0
+    assert report["false_negative"] == 1
+    assert report["true_negative"] == 2
+    assert report["sensitivity"] == 0.5
+    assert report["precision"] == 1.0
+    assert report["specificity"] == 1.0
+    assert report["accuracy"] == 0.75
+    assert report["balanced_accuracy"] == 0.75
+
+
 def test_one_vs_rest_auc_is_one_for_perfect_scores() -> None:
     names = ["alpha", "beta", "gamma"]
     scores = np.eye(3)

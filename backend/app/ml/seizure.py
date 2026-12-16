@@ -42,6 +42,7 @@ from torch import nn
 from app.datasets import chbmit
 from app.datasets.errors import DatasetError
 from app.ml import baseline
+from app.ml.calibration import calibration_report
 from app.ml.metrics import balanced_accuracy, summary
 from app.ml.seed_study import summarise
 
@@ -372,6 +373,7 @@ def _detect_and_match(
         "false_events": false_events,
         "matches": matches,
         "delays": delays,
+        "smoothed": smoothed,
         "predicted_labels": np.where(smoothed >= threshold, "seizure", "background"),
     }
 
@@ -679,6 +681,16 @@ def train_seizure_model(
     threshold, threshold_stats = choose_threshold(
         corpus, seizure_probability, split["cases"]["validation"], event_cfg
     )
+    calibration = {
+        "method": (
+            "Equal-width probability bins; mean predicted probability against "
+            "observed seizure fraction on the exported labelled windows."
+        ),
+        "bins": {
+            partition: calibration_report(corpus.y[masks[partition]], seizure_probability[masks[partition]])
+            for partition in ("validation", "test")
+        },
+    }
 
     def evaluate(partition: str) -> dict:
         report = event_report(
@@ -732,6 +744,7 @@ def train_seizure_model(
             label: round(float(value), 6)
             for label, value in zip(LABELS, weights, strict=True)
         },
+        "calibration": calibration,
         "epochs_run": epoch,
         "best_epoch": best_epoch,
         "validation": validation,
@@ -758,6 +771,7 @@ def train_seizure_model(
                 "config": asdict(config),
                 "cases": corpus.cases,
                 "split": split,
+                "calibration": calibration,
             },
             output / "model.pt",
         )

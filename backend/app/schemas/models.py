@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
+
+from app.schemas.research import EvaluationSummary
 
 
 class ModelRegisterRequest(BaseModel):
@@ -44,3 +47,102 @@ class ModelRegistryResponse(BaseModel):
     models: list[ModelEntryResponse]
     active_model_id: str | None = None
     note: str | None = None
+
+
+class ModelUnregisterResponse(BaseModel):
+    model_name: str
+    unregistered: bool = True
+    was_active: bool = False
+
+
+class CheckpointFile(BaseModel):
+    name: str
+    size_bytes: int
+
+
+class CheckpointSummary(BaseModel):
+    path: str
+    checkpoint_location: str
+    architecture: str
+    description: str = ""
+    dataset: str | None = None
+    labels: list[str] = Field(default_factory=list)
+    channel_count: int | None = None
+    input_shape: list[int] | None = None
+    threshold: float | None = None
+    seed: int | None = None
+    split_seed: int | None = None
+    best_epoch: int | None = None
+    epochs_run: int | None = None
+    generated_at: str | None = None
+    modified_at: datetime
+    size_bytes: int
+    files: list[CheckpointFile] = Field(default_factory=list)
+    training_config: dict[str, Any] = Field(default_factory=dict)
+    split: dict[str, Any] | None = None
+    validation_metrics: dict[str, Any] | None = None
+    test_metrics: dict[str, Any] | None = None
+    registered_model_name: str | None = None
+    registered_version: str | None = None
+    is_active: bool = False
+    inference_compatible: bool = False
+
+
+class ArchitectureSummary(BaseModel):
+    architecture: str
+    description: str = ""
+    checkpoint_count: int = 0
+    datasets: list[str] = Field(default_factory=list)
+    registered_models: list[str] = Field(default_factory=list)
+
+
+class TrainingRoleStatus(BaseModel):
+    required_role: str
+    header: str
+    configured: bool
+    authorized: bool
+
+
+class TrainingRecipe(BaseModel):
+    id: str
+    model: str
+    dataset: str
+    label: str
+    available: bool
+
+
+class TrainingJob(BaseModel):
+    id: str
+    recipe: str
+    run_name: str
+    output_folder: str
+    seeds: list[int]
+    epochs: int | None = None
+    status: str
+    started_at: datetime
+    finished_at: datetime | None = None
+    error: str | None = None
+
+
+class TrainingRequest(BaseModel):
+    recipe: str = Field(min_length=1, max_length=64)
+    run_name: str = Field(
+        min_length=1,
+        max_length=80,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$",
+    )
+    seeds: list[int] = Field(default_factory=lambda: [42], min_length=1, max_length=10)
+    epochs: int | None = Field(None, ge=1, le=1000)
+
+
+class ModelLabResponse(BaseModel):
+    architectures: list[ArchitectureSummary] = Field(default_factory=list)
+    registered_models: list[ModelEntryResponse] = Field(default_factory=list)
+    active_model_id: str | None = None
+    checkpoints: list[CheckpointSummary] = Field(default_factory=list)
+    evaluations: list[EvaluationSummary] = Field(default_factory=list)
+    training: TrainingRoleStatus
+    training_recipes: list[TrainingRecipe] = Field(default_factory=list)
+    training_jobs: list[TrainingJob] = Field(default_factory=list)
+    note: str
+    disclaimer: str = "Research finding only. Not a medical diagnosis."

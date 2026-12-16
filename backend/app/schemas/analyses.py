@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+from app.schemas.eeg import AnnotationItem
 
 
 class AnalysisCreateRequest(BaseModel):
@@ -15,6 +17,12 @@ class AnalysisCreateRequest(BaseModel):
     )
 
 
+class ChannelContribution(BaseModel):
+    channel: str
+    contribution: float
+    share: float
+
+
 class CandidateEventResponse(BaseModel):
     id: str
     start_time: float
@@ -22,7 +30,7 @@ class CandidateEventResponse(BaseModel):
     predicted_class: str
     model_score: float
     uncertainty: float | None = None
-    relevant_channels: str | None = None
+    relevant_channels: list[ChannelContribution] | None = None
 
 
 class AnalysisSummary(BaseModel):
@@ -50,3 +58,42 @@ class AnalysisDetail(AnalysisSummary):
 class AnalysisListResponse(BaseModel):
     analyses: list[AnalysisSummary]
     total: int
+
+
+class WindowComparisonResponse(BaseModel):
+    available: bool
+    rule: str
+    threshold: float | None = None
+    window_overlap_fraction: float = 0.5
+    total_windows: int = 0
+    expert_positive_windows: int = 0
+    predicted_positive_windows: int = 0
+    true_positive: int = 0
+    false_positive: int = 0
+    false_negative: int = 0
+    true_negative: int = 0
+    sensitivity: float | None = None
+    precision: float | None = None
+    specificity: float | None = None
+    f1: float | None = None
+    accuracy: float | None = None
+    note: str | None = None
+
+
+class AnnotationComparisonResponse(BaseModel):
+    analysis_id: str
+    recording_id: str
+    annotations_available: bool
+    annotations: list[AnnotationItem]
+    events: list[CandidateEventResponse]
+    rule: str
+    match_mode: Literal["any", "one_to_one"] = "any"
+    min_overlap_seconds: float
+    min_annotation_coverage: float = 0.0
+    min_event_coverage: float = 0.0
+    matches: list[dict[str, Any]]
+    missed_annotations: list[AnnotationItem]
+    extra_events: list[CandidateEventResponse]
+    summary: dict[str, int]
+    window_comparison: WindowComparisonResponse
+    disclaimer: str = "Research finding only. Not a medical diagnosis."

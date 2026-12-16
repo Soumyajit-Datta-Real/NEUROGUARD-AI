@@ -20,6 +20,20 @@ class SignalChannelData(BaseModel):
     data: list[float]
 
 
+class SignalChannelQuality(BaseModel):
+    name: str
+    std: float
+    peak_to_peak: float
+    flags: list[str] = Field(default_factory=list)
+
+
+class SignalQualityResponse(BaseModel):
+    thresholds: dict[str, float]
+    flagged_channels: list[str] = Field(default_factory=list)
+    channels: list[SignalChannelQuality]
+    warnings: list[str] = Field(default_factory=list)
+
+
 class SignalWindowResponse(BaseModel):
     recording_id: str
     start_seconds: float
@@ -31,6 +45,7 @@ class SignalWindowResponse(BaseModel):
     channels: list[SignalChannelData]
     config: ProcessingConfigResponse
     warnings: list[str] = Field(default_factory=list)
+    quality: SignalQualityResponse | None = None
 
 
 class WindowFeatures(BaseModel):

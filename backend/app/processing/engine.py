@@ -20,10 +20,13 @@ from scipy.signal import butter, filtfilt, iirnotch, sosfiltfilt, welch
 
 from app.eeg.loader import TIME_COLUMN_NAMES
 from app.processing.config import BANDS, ProcessingConfig, ProcessingError
+from app.quality import signal_quality
 from app.schemas.processing import (
     ProcessingConfigResponse,
     SegmentResponse,
     SignalChannelData,
+    SignalChannelQuality,
+    SignalQualityResponse,
     SignalWindowResponse,
     WindowFeatures,
 )
@@ -251,6 +254,72 @@ def _config_response(config: ProcessingConfig) -> ProcessingConfigResponse:
     return ProcessingConfigResponse(**config.model_dump())
 
 
+def _window_quality(
+    data: np.ndarray, channel_names: list[str], unit: str
+) -> SignalQualityResponse:
+    """Descriptive quality flags for the displayed raw window."""
+    if data.shape[1] < 2:
+        items = [
+            SignalChannelQuality(name=name, std=0.0, peak_to_peak=0.0, flags=[])
+            for name in channel_names
+        ]
+        return SignalQualityResponse(
+            thresholds={
+                "flat_std_uv": signal_quality.FLAT_STD_UV,
+                "high_ptp_uv": signal_quality.HIGH_PTP_UV,
+            },
+            channels=items,
+            warnings=[],
+        )
+    std = data.std(axis=1)
+    peak_to_peak = np.ptp(data, axis=1)
+    items = []
+    flagged: list[str] = []
+    warnings: list[str] = []
+    for name, channel_std, channel_ptp in zip(
+        channel_names, std, peak_to_peak, strict=True
+    ):
+        flags: list[str] = []
+        if float(channel_std) < signal_quality.FLAT_STD_UV:
+            flags.append("flat")
+        if float(channel_ptp) > signal_quality.HIGH_PTP_UV:
+            flags.append("high_amplitude")
+        if flags:
+            flagged.append(name)
+            labels = []
+            if "flat" in flags:
+                labels.append(
+                    f"flat (std {float(channel_std):.3f} µV below {signal_quality.FLAT_STD_UV:g} µV)"
+                )
+            if "high_amplitude" in flags:
+                labels.append(
+                    f"high amplitude ({float(channel_ptp):.1f} µV peak-to-peak above {signal_quality.HIGH_PTP_UV:g} µV)"
+                )
+            warnings.append(f"Quality flag on {name}: {'; '.join(labels)}.")
+        items.append(
+            SignalChannelQuality(
+                name=name,
+                std=round(float(channel_std), 4),
+                peak_to_peak=round(float(channel_ptp), 4),
+                flags=flags,
+            )
+        )
+    if unit != "µV" and flagged:
+        warnings.append(
+            "Quality thresholds assume microvolts. This recording has no unit "
+            "metadata, so the flags use the raw values."
+        )
+    return SignalQualityResponse(
+        thresholds={
+            "flat_std_uv": signal_quality.FLAT_STD_UV,
+            "high_ptp_uv": signal_quality.HIGH_PTP_UV,
+        },
+        flagged_channels=flagged,
+        channels=items,
+        warnings=warnings,
+    )
+
+
 def signal_window(
     path: Path,
     extension: str,
@@ -273,6 +342,12 @@ def signal_window(
         start_seconds=start_seconds,
         duration_seconds=duration_seconds,
     )
+    quality = _window_quality(signal.data, signal.channel_names, signal.unit)
+    if quality.flagged_channels:
+        warnings.append(
+            f"Signal quality: {len(quality.flagged_channels)} of "
+            f"{len(signal.channel_names)} channels flagged in this view."
+        )
     filtered = apply_filters(signal.data, signal.sampling_frequency, config)
     filtered = normalise(filtered, config.normalisation)
 
@@ -300,6 +375,7 @@ def signal_window(
         ],
         config=_config_response(config),
         warnings=warnings,
+        quality=quality,
     )
 
 

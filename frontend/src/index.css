@@ -4,21 +4,21 @@
   --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
 
-  --color-navy-950: #050914;
-  --color-navy-900: #080e1c;
-  --color-navy-850: #0b1324;
-  --color-navy-800: #0e1728;
-  --color-navy-700: #142138;
-  --color-border: #1c2a44;
-  --color-border-soft: #16233a;
+  --color-navy-950: #07111f;
+  --color-navy-900: #0b1728;
+  --color-navy-850: #101e32;
+  --color-navy-800: #152740;
+  --color-navy-700: #1b3555;
+  --color-border: #294260;
+  --color-border-soft: #203752;
 
-  --color-ink: #e8eefb;
-  --color-ink-muted: #93a4bf;
-  --color-ink-dim: #6b7d99;
+  --color-ink: #edf4fc;
+  --color-ink-muted: #b1bfd1;
+  --color-ink-dim: #8295ad;
 
-  --color-cyan-accent: #22d3ee;
-  --color-blue-accent: #4f8ef7;
-  --color-teal-accent: #2dd4bf;
+  --color-cyan-accent: #42c8ed;
+  --color-blue-accent: #4d83df;
+  --color-teal-accent: #36bcd1;
   --color-warn: #f5b544;
   --color-danger: #f87171;
   --color-ok: #34d399;
@@ -37,6 +37,10 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     font-size: 14px;
+    background-image:
+      radial-gradient(circle at 82% 0%, rgba(77, 131, 223, 0.09), transparent 28rem),
+      linear-gradient(rgba(255, 255, 255, 0.012) 1px, transparent 1px);
+    background-size: auto, 100% 32px;
   }
 
   ::selection {

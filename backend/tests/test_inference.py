@@ -42,13 +42,19 @@ def _write_checkpoint(
     threshold: float = 0.5,
     bias: tuple[float, float] = (0.0, 1.0),
     event_config: dict | None = None,
+    weights: list[list[float]] | None = None,
 ) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     features = len(channels) * 5
+    weight_tensor = (
+        torch.tensor(weights, dtype=torch.float32)
+        if weights is not None
+        else torch.zeros(2, features)
+    )
     torch.save(
         {
             "state_dict": {
-                "weight": torch.zeros(2, features),
+                "weight": weight_tensor,
                 "bias": torch.tensor(bias, dtype=torch.float32),
             },
             "feature_mean": np.zeros(features, dtype=np.float32),
@@ -364,12 +370,26 @@ def test_analysis_job_completes_with_candidate_events(
     assert event["end_time"] == 8.0
     assert event["predicted_class"] == "seizure"
     assert abs(event["model_score"] - 0.731059) < 1e-5
+    # Uncertainty is the scaled binary entropy of the event score.
+    score = event["model_score"]
+    import math
+
+    expected = -score * math.log2(score) - (1 - score) * math.log2(1 - score)
+    assert event["uncertainty"] == pytest.approx(expected, abs=1e-5)
+    # Zero weights give no positive channel contribution.
+    assert event["relevant_channels"] == []
     assert body["scoring"]["windows_scored"] == 7
     assert body["scoring"]["positive_windows"] == 7
     assert body["scoring"]["event_count"] == 1
     assert body["scoring"]["duration_seconds"] == 8.0
     assert abs(body["scoring"]["max_smoothed_probability"] - 0.731059) < 1e-5
     assert body["scoring"]["threshold"] == 0.5
+    quality = body["scoring"]["quality"]
+    assert quality["windows_checked"] == 7
+    assert "flat_std_uv" in quality["thresholds"]
+
+    channels = client.get(f"{EEG_API}/{recording_id}/channels").json()
+    assert channels["channel_count"] == 4
 
     listed = client.get(ANALYSES_API).json()
     assert listed["total"] == 1
@@ -380,6 +400,35 @@ def test_analysis_job_completes_with_candidate_events(
     recording = client.get(f"{EEG_API}/{recording_id}").json()
     assert recording["processing_status"] == "analyzed"
     assert hashlib.sha256(stored.read_bytes()).hexdigest() == before_hash
+
+
+def test_event_carries_uncertainty_and_relevant_channels(
+    client: TestClient, model_root: Path
+) -> None:
+    features = len(MODEL_CHANNELS) * 5
+    weights = [[0.0] * features, [0.0] * features]
+    weights[1][0] = 10.0  # first channel, delta band
+    _write_checkpoint(
+        model_root / "weighted" / "seed-42",
+        bias=(0.0, 0.0),
+        weights=weights,
+    )
+    _register(client, "weighted-model", "weighted/seed-42", activate=True)
+    recording_id, _ = _upload(client, model_root / "tmp", duration_seconds=6.0)
+
+    response = client.post(f"{ANALYSES_API}", json={"recording_id": recording_id})
+    assert response.status_code == 201, response.text
+    body = _wait(client, response.json()["id"])
+    assert body["status"] == "completed", body
+    assert len(body["events"]) == 1
+    event = body["events"][0]
+    assert event["model_score"] > 0.5
+    assert 0.0 <= event["uncertainty"] <= 1.0
+    channels = event["relevant_channels"]
+    assert isinstance(channels, list) and channels
+    assert channels[0]["channel"] == MODEL_CHANNELS[0]
+    assert channels[0]["contribution"] > 0
+    assert sum(item["share"] for item in channels) == pytest.approx(1.0, abs=1e-3)
 
 
 def test_analysis_with_silent_model_has_no_events(

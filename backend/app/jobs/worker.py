@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.db.models import Analysis, AuditLog, CandidateEvent, Recording
+from app.db.models import Analysis, AuditLog, CandidateEvent, Recording, WindowScore
 from app.db.session import session_scope
 from app.eeg import service
 from app.inference import predictor
@@ -62,6 +62,10 @@ def process_analysis(
                 select(CandidateEvent).where(CandidateEvent.analysis_id == analysis.id)
             ).all():
                 db.delete(old)
+            for old in db.scalars(
+                select(WindowScore).where(WindowScore.analysis_id == analysis.id)
+            ).all():
+                db.delete(old)
             for event in result["events"]:
                 db.add(
                     CandidateEvent(
@@ -71,11 +75,27 @@ def process_analysis(
                         predicted_class=event["predicted_class"],
                         model_score=event["model_score"],
                         uncertainty=event["uncertainty"],
-                        relevant_channels=event["relevant_channels"],
+                        relevant_channels=(
+                            json.dumps(event["relevant_channels"])
+                            if event["relevant_channels"] is not None
+                            else None
+                        ),
+                    )
+                )
+            for window in result.get("windows", []):
+                db.add(
+                    WindowScore(
+                        analysis_id=analysis.id,
+                        onset=window["onset"],
+                        end=window["end"],
+                        probability=window["probability"],
+                        smoothed_probability=window["smoothed_probability"],
+                        positive=bool(window["positive"]),
                     )
                 )
             metadata["scoring"] = result["summary"]
             metadata["channels_used"] = result["channels_used"]
+            metadata["window_scores"] = len(result.get("windows", []))
             analysis.processing_configuration = json.dumps(metadata)
             analysis.analysis_status = "completed"
             analysis.completed_at = _utcnow()

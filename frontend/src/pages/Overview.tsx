@@ -17,7 +17,7 @@ function Tile({
   hint: string;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-navy-850 px-4 py-3">
+    <div className="rounded-xl border border-border/80 bg-navy-850/90 px-5 py-4 shadow-[0_10px_30px_rgba(2,8,23,0.12)]">
       <p className="text-[10px] font-semibold tracking-[0.16em] text-ink-dim uppercase">
         {label}
       </p>
@@ -139,8 +139,9 @@ export function Overview() {
                 Training dataset
               </dt>
               <dd className="mt-1 text-ink">CHB-MIT Scalp EEG</dd>
-              <dd className="text-xs text-ink-muted">
-                Not yet downloaded or prepared.
+                              <dd className="text-xs text-ink-muted">
+                Local subset prepared with patient-wise splits. See the README
+                for measured coverage.
               </dd>
             </div>
             <div>
@@ -159,8 +160,12 @@ export function Overview() {
                 Evaluation results
               </dt>
               <dd className="mt-1 text-xs text-ink-muted">
-                None. Metrics appear only after a real patient-independent
-                evaluation runs.
+                Real patient-independent evaluation metrics come from stored
+                runs and are shown on the{" "}
+                <Link className="text-cyan-accent hover:underline" to="/analytics">
+                  Research Analytics page
+                </Link>
+                .
               </dd>
             </div>
           </dl>
@@ -172,11 +177,13 @@ export function Overview() {
           {[
             ["Project skeleton, API and design system", "ready"],
             ["EEG upload, checksum storage and EDF parsing", "ready"],
-            ["Signal processing and segmentation", "next"],
-            ["CHB-MIT preparation and patient-wise splits", "planned"],
-            ["Model training and evaluation", "planned"],
-            ["Inference and explainability", "planned"],
-            ["Research report generation", "planned"],
+            ["Signal processing and segmentation", "ready"],
+            ["CHB-MIT preparation and patient-wise splits", "ready"],
+            ["Model training and evaluation", "ready"],
+            ["Inference, uncertainty and explainability", "ready"],
+            ["Research analytics page", "ready"],
+            ["Model Laboratory page", "ready"],
+            ["Research report generation", "ready"],
             ["Automated test suite", "planned"],
           ].map(([label, state]) => (
             <li

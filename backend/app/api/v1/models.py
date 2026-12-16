@@ -7,15 +7,19 @@ no sample or placeholder models here.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, status
 
 from app.api.deps import DbSession
 from app.core.logging import get_logger
-from app.inference import registry
+from app.inference import laboratory, registry
 from app.schemas.models import (
     ModelEntryResponse,
+    ModelLabResponse,
     ModelRegisterRequest,
     ModelRegistryResponse,
+    ModelUnregisterResponse,
+    TrainingJob,
+    TrainingRequest,
 )
 
 router = APIRouter()
@@ -76,6 +80,56 @@ def register_model(payload: ModelRegisterRequest, db: DbSession) -> ModelEntryRe
 
 
 @router.get(
+    "/lab",
+    response_model=ModelLabResponse,
+    summary="Model Laboratory catalog: checkpoints, splits and evaluation history",
+)
+def model_lab(
+    db: DbSession,
+    admin_token: str | None = Header(
+        None, alias=laboratory.ADMIN_TOKEN_HEADER
+    ),
+) -> ModelLabResponse:
+    try:
+        payload = laboratory.build_lab(db, admin_token)
+    except registry.RegistryError as exc:
+        raise _registry_error(exc) from exc
+    return ModelLabResponse(**payload)
+
+
+@router.post(
+    "/lab/training",
+    response_model=TrainingJob,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Start a training run (admin role only)",
+)
+def start_training(
+    payload: TrainingRequest,
+    db: DbSession,
+    admin_token: str | None = Header(
+        None, alias=laboratory.ADMIN_TOKEN_HEADER
+    ),
+) -> TrainingJob:
+    if not laboratory.training_role(admin_token)["authorized"]:
+        raise HTTPException(
+            status_code=403,
+            detail=laboratory.role_error(admin_token),
+        )
+    try:
+        job = laboratory.start_training(
+            db,
+            recipe=payload.recipe,
+            run_name=payload.run_name,
+            seeds=payload.seeds,
+            epochs=payload.epochs,
+        )
+    except registry.RegistryError as exc:
+        raise _registry_error(exc) from exc
+    log.info("Started training job %s (%s)", job["id"], payload.recipe)
+    return TrainingJob(**job)
+
+
+@router.get(
     "/{model_name}",
     response_model=ModelEntryResponse,
     summary="One registered model",
@@ -104,3 +158,17 @@ def activate_model(model_name: str, db: DbSession) -> ModelEntryResponse:
         raise _registry_error(exc) from exc
     log.info("Activated model %s", model_name)
     return ModelEntryResponse(**entry)
+
+
+@router.delete(
+    "/{model_name}",
+    response_model=ModelUnregisterResponse,
+    summary="Remove a model from the registry (checkpoint files stay on disk)",
+)
+def unregister_model(model_name: str, db: DbSession) -> ModelUnregisterResponse:
+    try:
+        result = registry.unregister_model(db, model_name)
+    except registry.RegistryError as exc:
+        raise _registry_error(exc) from exc
+    log.info("Unregistered model %s", model_name)
+    return ModelUnregisterResponse(**result)

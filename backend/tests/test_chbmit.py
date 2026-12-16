@@ -366,6 +366,20 @@ def test_real_summary_lists_the_expected_chb02_seizures() -> None:
     assert summary["chb02_01.edf"].seizures == ()
 
 
+def test_real_summary_annotations_for_one_record() -> None:
+    folder = _real_or_skip()
+    items = chbmit.summary_annotations(folder, "chb02_16.edf")
+    assert items == [
+        {
+            "onset": 130.0,
+            "duration": 82.0,
+            "end": 212.0,
+            "description": "Seizure",
+            "source": "chbmit-summary",
+        }
+    ]
+
+
 def test_real_recording_loader_and_event_epochs() -> None:
     folder = _real_or_skip()
     recording = chbmit.load_recording(folder, "chb02/chb02_16.edf")

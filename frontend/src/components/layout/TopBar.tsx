@@ -17,10 +17,15 @@ export function TopBar() {
         : "Backend degraded";
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-border-soft bg-navy-900/80 px-5">
-      <div className="flex items-center gap-3 text-xs text-ink-dim">
-        <span className="font-mono tracking-wide">api</span>
-        <span className="font-mono text-ink-muted">{api.baseUrl}</span>
+    <header className="flex h-[76px] shrink-0 items-center justify-between border-b border-border-soft bg-navy-950/75 px-7 backdrop-blur-md">
+      <div>
+        <p className="text-[9px] font-semibold tracking-[0.2em] text-ink-dim uppercase">
+          Clinical research workstation
+        </p>
+        <div className="mt-1 flex items-center gap-2 text-xs">
+          <span className="font-mono text-ink-dim">API</span>
+          <span className="font-mono text-ink-muted">{api.baseUrl}</span>
+        </div>
       </div>
       <div className="flex items-center gap-4">
         <StatusDot state={state} label={label} />

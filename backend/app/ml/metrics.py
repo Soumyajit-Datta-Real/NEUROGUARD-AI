@@ -144,6 +144,166 @@ def roc_auc_binary(y_true: Sequence[Any], scores: Sequence[float]) -> float:
     )
 
 
+def _binary_vectors(
+    y_true: Sequence[Any], scores: Sequence[float]
+) -> tuple[np.ndarray, np.ndarray]:
+    truth = np.asarray(y_true)
+    values = np.asarray(scores, dtype=float)
+    if truth.shape != values.shape:
+        raise ValueError("y_true and scores must have the same shape.")
+    if truth.size == 0:
+        raise ValueError("No samples were given.")
+    if not np.all((truth == 0) | (truth == 1)):
+        raise ValueError("ROC AUC needs exactly the labels 0 and 1.")
+    if not np.all(np.isfinite(values)):
+        raise ValueError("Scores must be finite numbers.")
+    return truth.astype(int), values
+
+
+def _score_groups(
+    truth: np.ndarray, values: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, int, int]:
+    positive = int(truth.sum())
+    negative = int(len(truth) - positive)
+    if positive == 0 or negative == 0:
+        raise ValueError("ROC AUC needs both classes in y_true.")
+    order = np.argsort(-values, kind="mergesort")
+    sorted_values = values[order]
+    sorted_truth = truth[order]
+    boundaries = np.r_[
+        np.flatnonzero(sorted_values[1:] != sorted_values[:-1]) + 1,
+        len(sorted_values),
+    ]
+    true_positive = np.cumsum(sorted_truth)[boundaries - 1]
+    predicted = boundaries
+    false_positive = predicted - true_positive
+    thresholds = sorted_values[boundaries - 1]
+    return true_positive, false_positive, thresholds, positive, negative
+
+
+def _sample_indices(length: int, max_points: int) -> np.ndarray:
+    if length <= max_points:
+        return np.arange(length)
+    if max_points < 2:
+        raise ValueError("max_points must be at least 2.")
+    return np.unique(
+        np.round(np.linspace(0, length - 1, max_points)).astype(int)
+    )
+
+
+def average_precision_binary(
+    y_true: Sequence[Any], scores: Sequence[float]
+) -> float:
+    """AUPRC as average precision for two classes. Ties count as one threshold."""
+    truth, values = _binary_vectors(y_true, scores)
+    true_positive, false_positive, _, positive, _ = _score_groups(truth, values)
+    predicted = true_positive + false_positive
+    recall = true_positive / positive
+    precision = true_positive / predicted
+    previous = 0.0
+    area = 0.0
+    for recall_value, precision_value in zip(recall, precision, strict=True):
+        area += (float(recall_value) - previous) * float(precision_value)
+        previous = float(recall_value)
+    return float(area)
+
+
+def roc_curve_binary(
+    y_true: Sequence[Any],
+    scores: Sequence[float],
+    *,
+    max_points: int = 200,
+) -> dict:
+    """ROC curve points, starting at (0, 0), optionally downsampled."""
+    truth, values = _binary_vectors(y_true, scores)
+    true_positive, false_positive, thresholds, positive, negative = _score_groups(
+        truth, values
+    )
+    fpr = np.r_[0.0, false_positive / negative]
+    tpr = np.r_[0.0, true_positive / positive]
+    curve_thresholds = np.r_[np.nan, thresholds]
+    indices = _sample_indices(len(fpr), max_points)
+    return {
+        "fpr": [round(float(value), 6) for value in fpr[indices]],
+        "tpr": [round(float(value), 6) for value in tpr[indices]],
+        "thresholds": [
+            None if np.isnan(value) else round(float(value), 6)
+            for value in curve_thresholds[indices]
+        ],
+    }
+
+
+def precision_recall_curve_binary(
+    y_true: Sequence[Any],
+    scores: Sequence[float],
+    *,
+    max_points: int = 200,
+) -> dict:
+    """Precision-recall curve points, starting at recall 0 and precision 1."""
+    truth, values = _binary_vectors(y_true, scores)
+    true_positive, false_positive, thresholds, positive, _ = _score_groups(
+        truth, values
+    )
+    predicted = true_positive + false_positive
+    recall = np.r_[0.0, true_positive / positive]
+    precision = np.r_[1.0, true_positive / predicted]
+    curve_thresholds = np.r_[np.nan, thresholds]
+    indices = _sample_indices(len(recall), max_points)
+    return {
+        "recall": [round(float(value), 6) for value in recall[indices]],
+        "precision": [round(float(value), 6) for value in precision[indices]],
+        "thresholds": [
+            None if np.isnan(value) else round(float(value), 6)
+            for value in curve_thresholds[indices]
+        ],
+    }
+
+
+def _ratio(numerator: float, denominator: float) -> float | None:
+    if denominator <= 0:
+        return None
+    return round(float(numerator) / float(denominator), 6)
+
+
+def binary_threshold_summary(
+    y_true: Sequence[Any], scores: Sequence[float], threshold: float
+) -> dict:
+    """Counts and metrics for one probability threshold on binary labels."""
+    truth, values = _binary_vectors(y_true, scores)
+    predicted = values >= float(threshold)
+    positive = truth == 1
+    true_positive = int(np.sum(positive & predicted))
+    false_positive = int(np.sum(~positive & predicted))
+    false_negative = int(np.sum(positive & ~predicted))
+    true_negative = int(np.sum(~positive & ~predicted))
+    recall = _ratio(true_positive, true_positive + false_negative)
+    specificity = _ratio(true_negative, true_negative + false_positive)
+    balanced = (
+        round((recall + specificity) / 2.0, 6)
+        if recall is not None and specificity is not None
+        else None
+    )
+    return {
+        "threshold": float(threshold),
+        "true_positive": true_positive,
+        "false_positive": false_positive,
+        "false_negative": false_negative,
+        "true_negative": true_negative,
+        "sensitivity": recall,
+        "precision": _ratio(true_positive, true_positive + false_positive),
+        "specificity": specificity,
+        "f1": _ratio(
+            2 * true_positive,
+            2 * true_positive + false_positive + false_negative,
+        ),
+        "accuracy": _ratio(
+            true_positive + true_negative,
+            true_positive + true_negative + false_positive + false_negative,
+        ),
+        "balanced_accuracy": balanced,
+    }
+
+
 def roc_auc_ovr(
     y_true: Sequence[Any],
     scores: np.ndarray,

@@ -21,8 +21,9 @@ from typing import Any, Callable
 
 import numpy as np
 
-from app.ml import baseline, features, seizure
+from app.ml import baseline, calibration, features, seizure
 from app.processing import engine
+from app.quality import signal_quality
 
 
 class InferenceError(Exception):
@@ -119,6 +120,7 @@ def predict_recording(
     onsets = np.arange(0.0, duration - window_seconds + 1e-9, stride_seconds)
     rows: list[np.ndarray] = []
     times: list[float] = []
+    window_checks: list[dict[str, Any]] = []
     for onset in onsets:
         start = int(round(float(onset) * signal.sampling_frequency))
         end = start + window_samples
@@ -129,6 +131,7 @@ def predict_recording(
                 filtered[:, start:end], signal.sampling_frequency
             )
         )
+        window_checks.append(signal_quality.check_window(data[:, start:end], channels))
         times.append(round(float(onset), 6))
     if not rows:
         raise InferenceError("No full window could be cut from the recording.")
@@ -154,6 +157,18 @@ def predict_recording(
     if progress:
         progress(f"scored {len(times)} windows")
 
+    # Linear attribution: difference between the seizure and background weight
+    # for each scaled feature, summed over the 5 bands of each channel.
+    delta: np.ndarray | None = None
+    scaled_matrix: np.ndarray | None = None
+    weights = getattr(model, "weight", None)
+    if weights is not None and tuple(weights.shape) == (2, matrix.shape[1]):
+        weight_array = weights.detach().numpy().astype(np.float64)
+        delta = weight_array[1] - weight_array[0]
+        scaled_matrix = baseline.apply_scaler(
+            matrix, checkpoint["feature_mean"], checkpoint["feature_std"]
+        ).astype(np.float64)
+
     smoothed = seizure.smooth_probabilities(
         onset_array, probability, event_cfg.smooth_windows, stride_seconds=stride_seconds
     )
@@ -162,19 +177,59 @@ def predict_recording(
     )
     events: list[dict[str, Any]] = []
     for start, stop in span_events:
-        inside = (onset_array >= start - 1e-9) & (onset_array < stop - 1e-9)
-        score = float(smoothed[inside].max()) if inside.any() else float(smoothed.max())
+        inside_index = np.flatnonzero(
+            (onset_array >= start - 1e-9) & (onset_array < stop - 1e-9)
+        )
+        best_index = (
+            int(inside_index[np.argmax(smoothed[inside_index])])
+            if inside_index.size
+            else int(np.argmax(smoothed))
+        )
+        score = float(smoothed[best_index])
+        channels_attr: list[dict[str, Any]] | None = None
+        if delta is not None and scaled_matrix is not None:
+            per_feature = delta * scaled_matrix[best_index]
+            per_channel = per_feature.reshape(len(channels), -1).sum(axis=1)
+            order = np.argsort(per_channel)[::-1]
+            positive = [
+                (channels[index], float(per_channel[index]))
+                for index in order
+                if per_channel[index] > 0
+            ][:5]
+            total = sum(value for _, value in positive)
+            channels_attr = [
+                {
+                    "channel": name,
+                    "contribution": round(value, 4),
+                    "share": round(value / total, 4) if total > 0 else 0.0,
+                }
+                for name, value in positive
+            ]
         events.append(
             {
                 "start_time": round(float(start), 3),
                 "end_time": round(float(stop), 3),
                 "predicted_class": "seizure",
                 "model_score": round(score, 6),
-                "uncertainty": None,
-                "relevant_channels": None,
+                "uncertainty": round(calibration.binary_entropy(score), 6),
+                "relevant_channels": channels_attr,
             }
         )
 
+    windows = [
+        {
+            "onset": round(float(onset), 6),
+            "end": round(float(onset) + window_seconds, 6),
+            "probability": round(float(raw_probability), 6),
+            "smoothed_probability": round(float(smoothed_probability), 6),
+            "positive": bool(smoothed_probability >= threshold),
+        }
+        for onset, raw_probability, smoothed_probability in zip(
+            onset_array, probability, smoothed, strict=True
+        )
+    ]
+
+    quality = signal_quality.summarise_windows(window_checks, channels)
     hours = duration / 3600.0
     summary = {
         "threshold": threshold,
@@ -187,5 +242,20 @@ def predict_recording(
         "duration_seconds": round(duration, 3),
         "hours": round(hours, 6),
         "events_per_hour": round(len(events) / hours, 3) if hours > 0 else None,
+        "uncertainty_method": (
+            "Scaled binary entropy of the smoothed seizure probability at the "
+            "event peak: 0 is a firm score, 1 is a score at 0.5."
+        ),
+        "attribution_method": (
+            "Linear contribution of scaled window features: (seizure weight - "
+            "background weight) x scaled band power, summed over the 5 bands "
+            "of each channel at the event peak window. Top 5 positive channels."
+        ),
+        "quality": quality,
     }
-    return {"events": events, "summary": summary, "channels_used": channels}
+    return {
+        "events": events,
+        "summary": summary,
+        "channels_used": channels,
+        "windows": windows,
+    }

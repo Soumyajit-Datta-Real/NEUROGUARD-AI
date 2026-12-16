@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -10,13 +11,18 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, sta
 from app.api.deps import DbSession
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.datasets import chbmit
+from app.datasets.errors import DatasetError
 from app.db.models import Recording
+from app.eeg import annotations as annotation_reader
 from app.eeg import service
 from app.eeg.loader import EegReadError, read_header
 from app.eeg.storage import UploadRejected, delete_stored, store_upload
 from app.processing import engine as processing
 from app.processing.config import ProcessingConfig, ProcessingError
 from app.schemas.eeg import (
+    AnnotationItem,
+    AnnotationsResponse,
     ChannelsResponse,
     DeleteResponse,
     RecordingDetail,
@@ -61,6 +67,60 @@ def _split_channels(channels: str | None) -> list[str] | None:
         return None
     names = [name.strip() for name in channels.split(",") if name.strip()]
     return names or None
+
+
+def _annotations_response(
+    recording: Recording,
+    rows: list,
+    *,
+    import_label: str | None = None,
+) -> AnnotationsResponse:
+    count = len(rows)
+    if count > 0:
+        note = (
+            f"{count} annotation(s) imported from the {import_label}."
+            if import_label
+            else f"{count} annotation(s) stored in the database."
+        )
+    elif import_label:
+        note = f"The {import_label} contained no annotation. Nothing was imported."
+    elif str(recording.file_format).upper().startswith("EDF"):
+        note = (
+            "No annotation is stored for this recording. Import annotations "
+            "from the EDF+ file or a CHB-MIT summary."
+        )
+    else:
+        note = (
+            "CSV files have no annotation channel, so no expert annotation is "
+            "available."
+        )
+    return AnnotationsResponse(
+        recording_id=recording.id,
+        file_format=recording.file_format,
+        annotation_count=count,
+        annotations=[
+            AnnotationItem(
+                id=row.id,
+                onset=row.onset,
+                duration=row.duration,
+                end=row.end,
+                description=row.description,
+                source=row.source,
+            )
+            for row in rows
+        ],
+        note=note,
+    )
+
+
+def _chbmit_summary_items(recording: Recording) -> list[dict]:
+    case = (recording.subject_ref or "").strip().lower()
+    if not re.fullmatch(r"chb\d{2}", case):
+        case = None
+    dataset_dir = settings.resolve(settings.data_dir) / "chbmit"
+    return chbmit.summary_annotations(
+        dataset_dir, recording.original_filename, case=case
+    )
 
 
 @router.post(
@@ -108,12 +168,20 @@ async def upload_recording(
         ) from exc
 
     try:
+        annotations = annotation_reader.read_annotations(stored.path, stored.extension)
+    except EegReadError as exc:
+        delete_stored(stored.recording_id, _upload_root())
+        log.warning("Rejected %s: %s", stored.original_filename, exc)
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    try:
         recording = service.create_recording(
             db,
             stored=stored,
             header=header,
             dataset_source=source,
             subject_ref=subject_ref,
+            annotations=annotations,
         )
     except Exception:
         delete_stored(stored.recording_id, _upload_root())
@@ -121,11 +189,12 @@ async def upload_recording(
         raise
 
     log.info(
-        "Stored recording %s: %s channels, %.1f s at %.1f Hz",
+        "Stored recording %s: %s channels, %.1f s at %.1f Hz, %s annotations",
         recording.id,
         header.channel_count,
         header.duration_seconds,
         header.sampling_frequency,
+        len(annotations),
     )
     return service.detail(recording)
 
@@ -165,6 +234,60 @@ def get_channels(recording_id: str, db: DbSession) -> ChannelsResponse:
         channel_count=len(channels),
         channels=channels,
     )
+
+
+@router.get(
+    "/{recording_id}/annotations",
+    response_model=AnnotationsResponse,
+    summary="Expert annotations stored in the database",
+)
+def get_annotations(recording_id: str, db: DbSession) -> AnnotationsResponse:
+    recording = service.get_recording(db, recording_id)
+    if recording is None:
+        raise HTTPException(status_code=404, detail="Recording not found.")
+    rows = service.annotations_of(db, recording.id)
+    return _annotations_response(recording, rows)
+
+
+@router.post(
+    "/{recording_id}/annotations/import",
+    response_model=AnnotationsResponse,
+    summary="Read EDF or CHB-MIT summary annotations into the database",
+)
+def import_annotations(
+    recording_id: str,
+    db: DbSession,
+    source: Literal["auto", "edf", "chbmit_summary"] = Query("auto"),
+) -> AnnotationsResponse:
+    recording, path = _processing_target(db, recording_id)
+    items: list[dict] = []
+    origin = "edf"
+    if source in {"auto", "edf"}:
+        try:
+            items = annotation_reader.read_annotations(path, path.suffix.lower())
+        except EegReadError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if source == "chbmit_summary" or (source == "auto" and not items):
+        try:
+            summary_items = _chbmit_summary_items(recording)
+        except DatasetError as exc:
+            if source == "chbmit_summary":
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            summary_items = None
+        if summary_items is not None:
+            items = summary_items
+            origin = "chbmit-summary"
+    rows = service.replace_annotations(
+        db, recording, items, source=origin if items else "edf"
+    )
+    log.info("Imported %s annotations for recording %s", len(rows), recording.id)
+    if origin == "chbmit-summary":
+        label = "CHB-MIT summary file"
+    elif source != "auto" or items:
+        label = "EDF+ file"
+    else:
+        label = "EDF+ file or CHB-MIT summary"
+    return _annotations_response(recording, rows, import_label=label)
 
 
 @router.get(

@@ -6,8 +6,12 @@ import {
   ChevronRight,
   Loader2,
   Play,
+  RotateCcw,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 
+import { AnnotationComparisonPanel } from "../components/AnnotationComparisonPanel";
 import { EEGTrace } from "../components/charts/EEGTrace";
 import { Badge } from "../components/ui/Badge";
 import { Card } from "../components/ui/Card";
@@ -15,6 +19,7 @@ import { PageHeader } from "../components/ui/PageHeader";
 import {
   ApiError,
   api,
+  type AnalysisDetail,
   type Normalisation,
   type RecordingSummary,
   type SegmentResult,
@@ -93,6 +98,56 @@ function WorkstationPanel({ recording }: { recording: RecordingSummary }) {
   const [segmentError, setSegmentError] = useState<string | null>(null);
   const [segmenting, setSegmenting] = useState(false);
 
+  const [amplitudeScale, setAmplitudeScale] = useState(1);
+  const [showEvents, setShowEvents] = useState(true);
+  const [showAnnotations, setShowAnnotations] = useState(true);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [analysisDetail, setAnalysisDetail] = useState<AnalysisDetail | null>(null);
+  const [extrasError, setExtrasError] = useState<string | null>(null);
+
+  const analyses = useApi(
+    useCallback(() => api.analyses.list(recording.id), [recording.id]),
+  );
+  const annotations = useApi(
+    useCallback(() => api.recordings.annotations(recording.id), [recording.id]),
+  );
+  const completedAnalysis =
+    analyses.data?.analyses.find((item) => item.status === "completed") ?? null;
+  const completedAnalysisId = completedAnalysis?.id ?? null;
+
+  useEffect(() => {
+    if (!completedAnalysisId) {
+      setAnalysisDetail(null);
+      return;
+    }
+    let cancelled = false;
+    api.analyses
+      .get(completedAnalysisId)
+      .then((detail) => {
+        if (cancelled) return;
+        setAnalysisDetail(detail);
+        setExtrasError(null);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setExtrasError(
+          error instanceof ApiError
+            ? error.message
+            : "Analysis details could not be loaded.",
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [completedAnalysisId]);
+
+  const events = analysisDetail?.events ?? [];
+  const selectedEvent =
+    events.find((event) => event.id === selectedEventId) ?? null;
+  const qualityByChannel = new Map(
+    (signal?.quality?.channels ?? []).map((item) => [item.name, item]),
+  );
+
   const totalDuration = recording.duration_seconds ?? 0;
   const channelKey = selectedChannels.join(",");
 
@@ -162,6 +217,32 @@ function WorkstationPanel({ recording }: { recording: RecordingSummary }) {
   function move(offset: number) {
     const next = Math.max(0, Math.min(start + offset, Math.max(0, totalDuration - 1)));
     setStart(Number(next.toFixed(3)));
+  }
+
+  function zoomHorizontal(factor: number) {
+    const next = Math.max(1, Math.min(120, duration * factor));
+    const centre = start + duration / 2;
+    const nextStart = Math.max(
+      0,
+      Math.min(centre - next / 2, Math.max(0, totalDuration - next)),
+    );
+    setStart(Number(nextStart.toFixed(3)));
+    setDuration(Number(next.toFixed(3)));
+  }
+
+  function resetView() {
+    setStart(0);
+    setDuration(10);
+    setAmplitudeScale(1);
+  }
+
+  function jumpToEvent(eventStart: number, eventEnd: number) {
+    const span = Math.max(4, Math.min(120, Math.ceil((eventEnd - eventStart + 4) * 2) / 2));
+    setStart(
+      Number(Math.max(0, eventStart - 2).toFixed(3)),
+    );
+    setDuration(span);
+    setShowEvents(true);
   }
 
   async function runSegmentation() {
@@ -317,26 +398,41 @@ function WorkstationPanel({ recording }: { recording: RecordingSummary }) {
                 <p className="mt-2 text-xs text-danger">{channels.error}</p>
               )}
               <div className="mt-2 max-h-56 space-y-1 overflow-y-auto pr-1">
-                {channels.data?.channels.map((channel) => (
-                  <label
-                    key={channel.name}
-                    className="flex items-center gap-2 text-xs text-ink-muted"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedChannels.includes(channel.name)}
-                      onChange={() => toggleChannel(channel.name)}
-                      className="accent-cyan-accent"
-                    />
-                    <span className="font-mono text-ink">{channel.name}</span>
-                    <span className="ml-auto text-[10px] text-ink-dim">
-                      {channel.kind}
-                    </span>
-                  </label>
-                ))}
+                {channels.data?.channels.map((channel) => {
+                  const flags = qualityByChannel.get(channel.name)?.flags ?? [];
+                  return (
+                    <label
+                      key={channel.name}
+                      className="flex items-center gap-2 text-xs text-ink-muted"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedChannels.includes(channel.name)}
+                        onChange={() => toggleChannel(channel.name)}
+                        className="accent-cyan-accent"
+                      />
+                      <span className="font-mono text-ink">{channel.name}</span>
+                      {flags.length > 0 && (
+                        <span
+                          title={flags.join(", ")}
+                          className="rounded border border-warn/40 bg-warn/10 px-1 text-[9px] tracking-wide text-warn uppercase"
+                        >
+                          {flags.includes("flat") ? "flat" : "high amp"}
+                        </span>
+                      )}
+                      <span className="ml-auto text-[10px] text-ink-dim">
+                        {channel.kind}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
               <p className="mt-2 text-[11px] text-ink-dim">
-                The filtered view is downsampled for display only. Segmentation
+                Flags show signal quality in the current view window (flat:
+                std &lt; {signal?.quality?.thresholds.flat_std_uv ?? 0.05} µV;
+                high amp: peak-to-peak &gt;{" "}
+                {signal?.quality?.thresholds.high_ptp_uv ?? 500} µV). The
+                filtered view is downsampled for display only. Segmentation
                 uses every sample.
               </p>
             </div>
@@ -360,6 +456,69 @@ function WorkstationPanel({ recording }: { recording: RecordingSummary }) {
             )
           }
         >
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => zoomHorizontal(0.5)}
+              disabled={duration <= 1}
+              className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-ink-muted hover:text-ink disabled:opacity-40"
+            >
+              <ZoomIn className="h-3 w-3" aria-hidden="true" />
+              Zoom in (time)
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomHorizontal(2)}
+              disabled={duration >= 120}
+              className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-ink-muted hover:text-ink disabled:opacity-40"
+            >
+              <ZoomOut className="h-3 w-3" aria-hidden="true" />
+              Zoom out (time)
+            </button>
+            <span className="text-[11px] text-ink-dim">Vertical scale</span>
+            {[0.5, 1, 2, 4].map((scale) => (
+              <button
+                key={scale}
+                type="button"
+                onClick={() => setAmplitudeScale(scale)}
+                className={[
+                  "rounded border px-2 py-1 font-mono text-[11px]",
+                  amplitudeScale === scale
+                    ? "border-cyan-accent/50 bg-cyan-accent/10 text-cyan-accent"
+                    : "border-border text-ink-muted hover:text-ink",
+                ].join(" ")}
+              >
+                {scale}x
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={resetView}
+              className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-ink-muted hover:text-ink"
+            >
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              Reset view
+            </button>
+            <label className="ml-auto inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
+              <input
+                type="checkbox"
+                checked={showEvents}
+                onChange={(event) => setShowEvents(event.target.checked)}
+                className="accent-cyan-accent"
+              />
+              AI events ({events.length})
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
+              <input
+                type="checkbox"
+                checked={showAnnotations}
+                onChange={(event) => setShowAnnotations(event.target.checked)}
+                className="accent-cyan-accent"
+              />
+              Expert annotations ({annotations.data?.annotation_count ?? 0})
+            </label>
+          </div>
+
           {signalError && (
             <p
               role="alert"
@@ -381,7 +540,19 @@ function WorkstationPanel({ recording }: { recording: RecordingSummary }) {
               sampleRate={signal.displayed_sampling_frequency}
               unit={signal.unit}
               normalised={signal.config.normalisation !== "none"}
+              events={events}
+              annotations={annotations.data?.annotations ?? []}
+              showEvents={showEvents}
+              showAnnotations={showAnnotations}
+              amplitudeScale={amplitudeScale}
             />
+          )}
+          {signal?.quality && signal.quality.warnings.length > 0 && (
+            <ul className="mt-3 space-y-1 rounded border border-warn/30 bg-warn/5 px-3 py-2 text-xs text-warn">
+              {signal.quality.warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
           )}
           {signal && signal.warnings.length > 0 && (
             <ul className="mt-3 space-y-1 rounded border border-warn/30 bg-warn/5 px-3 py-2 text-xs text-warn">
@@ -514,6 +685,164 @@ function WorkstationPanel({ recording }: { recording: RecordingSummary }) {
           </div>
         )}
       </Card>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Card
+          title="AI candidate events and explainability"
+          subtitle={
+            analysisDetail
+              ? `Analysis ${analysisDetail.id.slice(0, 8)} · ${analysisDetail.model_name ?? "model"} v${analysisDetail.model_version ?? "?"}`
+              : "Latest completed analysis for this recording"
+          }
+        >
+          {extrasError && <p className="text-sm text-danger">{extrasError}</p>}
+          {!completedAnalysisId && (
+            <p className="text-sm text-ink-muted">
+              No completed AI analysis exists for this recording yet.{" "}
+              <Link to="/analysis" className="text-cyan-accent hover:underline">
+                Run one on the AI Analysis page
+              </Link>{" "}
+              to see candidate events on the trace.
+            </p>
+          )}
+          {completedAnalysisId && analysisDetail && (
+            <div className="space-y-3">
+              {events.length === 0 ? (
+                <p className="text-sm text-ink-muted">
+                  The model produced no candidate event for this recording.
+                </p>
+              ) : (
+                <div className="overflow-x-auto rounded border border-border-soft">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-navy-900 text-ink-dim">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">#</th>
+                        <th className="px-3 py-2 font-medium">Start</th>
+                        <th className="px-3 py-2 font-medium">End</th>
+                        <th className="px-3 py-2 font-medium">Score</th>
+                        <th className="px-3 py-2 font-medium">Uncertainty</th>
+                        <th className="px-3 py-2" />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border-soft text-ink-muted">
+                      {events.map((event, index) => (
+                        <tr
+                          key={event.id}
+                          className={
+                            selectedEventId === event.id ? "bg-navy-700/50" : ""
+                          }
+                        >
+                          <td className="px-3 py-1.5 font-mono">{index + 1}</td>
+                          <td className="px-3 py-1.5 font-mono">
+                            {event.start_time.toFixed(2)} s
+                          </td>
+                          <td className="px-3 py-1.5 font-mono">
+                            {event.end_time.toFixed(2)} s
+                          </td>
+                          <td className="px-3 py-1.5 font-mono text-ink">
+                            {event.model_score.toFixed(4)}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono">
+                            {event.uncertainty != null
+                              ? event.uncertainty.toFixed(3)
+                              : "-"}
+                          </td>
+                          <td className="px-3 py-1.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedEventId(event.id);
+                                jumpToEvent(event.start_time, event.end_time);
+                              }}
+                              className="rounded border border-border px-2 py-1 text-[11px] text-ink-muted hover:text-cyan-accent"
+                            >
+                              View
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {selectedEvent && (
+                <div className="rounded border border-border-soft bg-navy-900 px-3 py-2 text-xs text-ink-muted">
+                  <p className="text-[10px] font-semibold tracking-widest text-ink-dim uppercase">
+                    Selected event {selectedEvent.start_time.toFixed(2)}-
+                    {selectedEvent.end_time.toFixed(2)} s
+                  </p>
+                  <p className="mt-1">
+                    Score{" "}
+                    <span className="font-mono text-ink">
+                      {selectedEvent.model_score.toFixed(4)}
+                    </span>
+                    {" · "}Uncertainty{" "}
+                    <span className="font-mono text-ink">
+                      {selectedEvent.uncertainty != null
+                        ? selectedEvent.uncertainty.toFixed(3)
+                        : "-"}
+                    </span>
+                  </p>
+                  {selectedEvent.relevant_channels &&
+                  selectedEvent.relevant_channels.length > 0 ? (
+                    <ul className="mt-2 space-y-1">
+                      {selectedEvent.relevant_channels.map((item) => (
+                        <li
+                          key={item.channel}
+                          className="flex items-center gap-2 font-mono"
+                        >
+                          <span className="w-24 truncate text-ink">
+                            {item.channel}
+                          </span>
+                          <span className="h-1.5 flex-1 overflow-hidden rounded bg-navy-700">
+                            <span
+                              className="block h-full bg-cyan-accent"
+                              style={{
+                                width: `${Math.max(2, item.share * 100)}%`,
+                              }}
+                            />
+                          </span>
+                          <span className="w-12 text-right">
+                            {(item.share * 100).toFixed(1)}%
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-ink-dim">
+                      No positive channel contribution was found for this event.
+                    </p>
+                  )}
+                  <p className="mt-2 text-[11px] text-ink-dim">
+                    Uncertainty is the entropy of the event score (0 firm, 1 near
+                    0.5). Channel shares come from the linear model weights at the
+                    event peak window. They do not show the biological cause.
+                  </p>
+                </div>
+              )}
+              {analysisDetail.scoring?.quality && (
+                <p className="text-[11px] text-ink-dim">
+                  Job quality check:{" "}
+                  {analysisDetail.scoring.quality.flagged_windows} of{" "}
+                  {analysisDetail.scoring.quality.windows_checked} scored windows
+                  flagged.
+                </p>
+              )}
+            </div>
+          )}
+        </Card>
+
+        <Card
+          title="Expert annotations and AI comparison"
+          subtitle="Annotations stored in the database, compared with the latest completed AI analysis"
+        >
+          <AnnotationComparisonPanel
+            analysisId={completedAnalysisId}
+            recordingId={recording.id}
+            onAnnotationsChanged={annotations.reload}
+          />
+        </Card>
+      </div>
     </div>
   );
 }

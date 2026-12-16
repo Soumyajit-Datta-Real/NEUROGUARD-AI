@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.db.models import AuditLog, Recording
+from app.db.models import AuditLog, ExpertAnnotation, Recording
 from app.eeg.loader import EegHeader
 from app.eeg.storage import StoredFile, delete_stored
 from app.schemas.eeg import ChannelResponse, RecordingDetail, RecordingSummary
@@ -55,6 +55,7 @@ def create_recording(
     header: EegHeader,
     dataset_source: str,
     subject_ref: str | None,
+    annotations: list[dict] | None = None,
 ) -> Recording:
     recording = Recording(
         id=stored.recording_id,
@@ -71,13 +72,25 @@ def create_recording(
         recorded_metadata=json.dumps(_metadata_payload(stored, header)),
     )
     db.add(recording)
+    for item in annotations or []:
+        db.add(
+            ExpertAnnotation(
+                recording_id=recording.id,
+                onset=float(item["onset"]),
+                duration=float(item["duration"]),
+                end=float(item["end"]),
+                description=str(item.get("description", ""))[:512],
+                source="edf",
+            )
+        )
     db.add(
         AuditLog(
             action="recording.upload",
             resource_id=recording.id,
             detail=(
                 f"{stored.original_filename} ({header.file_format}, "
-                f"{header.channel_count} channels, {header.duration_seconds:.1f} s)"
+                f"{header.channel_count} channels, {header.duration_seconds:.1f} s, "
+                f"{len(annotations or [])} expert annotations)"
             ),
         )
     )
@@ -164,6 +177,54 @@ def record_processing(
     db.commit()
 
 
+def annotations_of(db: Session, recording_id: str) -> list[ExpertAnnotation]:
+    """Expert annotations stored in the database, sorted by onset."""
+    return list(
+        db.scalars(
+            select(ExpertAnnotation)
+            .where(ExpertAnnotation.recording_id == recording_id)
+            .order_by(ExpertAnnotation.onset, ExpertAnnotation.end, ExpertAnnotation.id)
+        ).all()
+    )
+
+
+def replace_annotations(
+    db: Session,
+    recording: Recording,
+    items: list[dict],
+    *,
+    source: str = "edf",
+) -> list[ExpertAnnotation]:
+    """Replace the stored annotations of one recording."""
+    for old in db.scalars(
+        select(ExpertAnnotation).where(
+            ExpertAnnotation.recording_id == recording.id
+        )
+    ).all():
+        db.delete(old)
+    rows: list[ExpertAnnotation] = []
+    for item in items:
+        row = ExpertAnnotation(
+            recording_id=recording.id,
+            onset=float(item["onset"]),
+            duration=float(item["duration"]),
+            end=float(item["end"]),
+            description=str(item.get("description", ""))[:512],
+            source=source,
+        )
+        db.add(row)
+        rows.append(row)
+    db.add(
+        AuditLog(
+            action="recording.annotations_import",
+            resource_id=recording.id,
+            detail=f"{len(rows)} annotations from {source}",
+        )
+    )
+    db.commit()
+    return rows
+
+
 def signal_path(recording: Recording) -> Path:
     """Absolute path of the stored signal file, resolved inside the upload dir."""
     upload_root = settings.resolve(settings.upload_dir)
@@ -171,6 +232,12 @@ def signal_path(recording: Recording) -> Path:
 
 
 def delete_recording(db: Session, recording: Recording) -> None:
+    for row in db.scalars(
+        select(ExpertAnnotation).where(
+            ExpertAnnotation.recording_id == recording.id
+        )
+    ).all():
+        db.delete(row)
     delete_stored(recording.id, settings.resolve(settings.upload_dir))
     db.add(
         AuditLog(

@@ -52,3 +52,20 @@ class RecordingListResponse(BaseModel):
 class DeleteResponse(BaseModel):
     deleted: bool
     recording_id: str
+
+
+class AnnotationItem(BaseModel):
+    id: str | None = None
+    onset: float
+    duration: float
+    end: float
+    description: str
+    source: str = "edf"
+
+
+class AnnotationsResponse(BaseModel):
+    recording_id: str
+    file_format: str
+    annotation_count: int
+    annotations: list[AnnotationItem]
+    note: str

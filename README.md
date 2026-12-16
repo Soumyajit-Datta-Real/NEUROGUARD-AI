@@ -25,10 +25,10 @@ Nothing below is claimed until it runs on real data.
 | 2 | EEG upload, checksum storage and EDF/EDF+ parsing with MNE | **done** |
 | 3 | Signal processing, window segmentation and the workstation viewer | **done** |
 | 4 | Dataset preparation, subject-wise splits, model training | **done** |
-| 5 | Inference endpoint and background jobs | **done** (CHB-MIT data layer, feature export, seizure model, model registry, inference endpoint and job queue; frontend AI Analysis and Model Laboratory pages are Step 7) |
-| 6 | Explainability, uncertainty and quality modules | planned |
-| 7 | EEG workstation and AI analysis pages | planned |
-| 8 | PDF research reports | planned |
+| 5 | Inference endpoint and background jobs | **done** (CHB-MIT data layer, feature export, seizure model, model registry, inference endpoint and job queue) |
+| 6 | Explainability, uncertainty and quality modules | **done** (linear channel attribution, entropy uncertainty with calibration reports, window quality warnings) |
+| 7 | EEG workstation and AI analysis pages | **done** (Workstation, AI Analysis, Research Analytics, Model Laboratory and Reports pages built) |
+| 8 | PDF research reports | **done** (ReportLab PDF from a completed analysis, stored and downloadable) |
 | 9 | Full test suite (upload tests exist now) | planned |
 | 10 | Deployment configuration | planned |
 
@@ -52,26 +52,76 @@ are in [`docs/step5-plan.md`](docs/step5-plan.md).
 - `GET /api/v1/models` - registered models and the active model.
 - `POST /api/v1/models/register` - validate and register a trained checkpoint.
 - `POST /api/v1/models/{name}/activate` - set the active model.
+- `DELETE /api/v1/models/{name}` - remove a model from the registry. Files stay
+  on disk.
+- `GET /api/v1/models/lab` - Model Laboratory catalog: architectures, registered
+  models, checkpoints with training configuration, split, validation and test
+  metrics, stored evaluation history, training role status and training jobs.
+  Send `X-Admin-Token` to show the authorized role.
+- `POST /api/v1/models/lab/training` - start a real training run on exported
+  features. Returns 403 until the admin token matches
+  `NEUROGUARD_ADMIN_TOKEN`.
 - `POST /api/v1/analyses` - queue inference for a stored EDF recording.
 - `GET /api/v1/analyses` and `GET /api/v1/analyses/{id}` - job status, scoring
-  summary and candidate events.
+  summary, quality warnings and candidate events with uncertainty and channel
+  attribution.
+- `GET /api/v1/analyses/{id}/comparison` - event-level comparison of candidate
+  events against the recording's stored expert annotations, with configurable
+  minimum overlap, annotation coverage, event coverage and match mode, plus a
+  window-level comparison of stored model window scores against the same
+  annotations. `matches` holds the matched event/annotation pairs; missed
+  annotations and extra AI flags are returned in separate lists.
+- `POST /api/v1/analyses/{id}/report` - generate a PDF research report for a
+  completed analysis.
+- `GET /api/v1/research/metrics` - stored evaluation metrics, curves,
+  confidence intervals, calibration, per-subject, per-recording, error analysis
+  and model comparison. Optional `evaluation_id` selects one run.
+- `GET /api/v1/reports` and `GET /api/v1/reports/{id}/download` - list generated
+  reports and download their PDF files.
 - `POST /api/v1/eeg/upload` - validates and stores an EDF, EDF+ or CSV file.
 - `GET /api/v1/eeg` - list stored recordings.
 - `GET /api/v1/eeg/{id}` - recording metadata.
 - `GET /api/v1/eeg/{id}/channels` - channel names, types, units and rates.
-- `GET /api/v1/eeg/{id}/signal` - filtered, normalised view for the workstation.
+- `GET /api/v1/eeg/{id}/signal` - filtered, normalised view for the workstation,
+  with per-channel quality flags for the viewed window.
+- `GET /api/v1/eeg/{id}/annotations` - expert annotations stored in the
+  database for the recording. EDF+ annotations are read into the database on
+  upload.
+- `POST /api/v1/eeg/{id}/annotations/import` - read annotations and replace the
+  stored rows for this recording. Default `source=auto` prefers the EDF+
+  annotation channel and falls back to the local CHB-MIT summary file when the
+  recording filename is a CHB-MIT record name and the EDF carries no annotation.
+  `source=edf` and `source=chbmit_summary` force one source.
 - `POST /api/v1/eeg/{id}/segment` - windows with band-power features. It also
   saves the last processing settings on the recording.
 - `DELETE /api/v1/eeg/{id}` - remove the file and its record.
-- SQLAlchemy schema for users, recordings, analyses, candidate events, models,
-  reports and audit logs. SQLite by default, PostgreSQL through one variable.
+- SQLAlchemy schema for users, recordings, expert annotations, analyses,
+  window scores, candidate events, models, reports, research evaluations and
+  audit logs. SQLite by default, PostgreSQL through one variable.
 - React + TypeScript + Tailwind frontend with the nine navigation sections, a
   dark clinical theme and a persistent research disclaimer.
 - Upload Recordings page: drag and drop, real upload progress, metadata preview,
   channel table, stored-recording list and delete.
 - EEG Workstation page: recording selector, channel list, band-pass and notch
   controls, normalisation, time navigation, a Plotly trace and a segmentation
-  table.
+  table. The viewer also has time zoom buttons, vertical scale buttons, a
+  reset control, cyan shading for AI candidate events, dotted amber markers for
+  expert annotations, per-channel flat / high-amplitude flags for the viewed
+  window, and panels for event uncertainty, channel attribution and the
+  AI-vs-annotation comparison. The comparison panel has rule controls, shows
+  matched events, missed annotations and extra AI flags, and shows window-level
+  counts and metrics beside the event-level result.
+- Research Analytics page: evaluation selector, headline metrics with 95%
+  confidence intervals, confusion matrix, ROC and precision-recall curves,
+  calibration view, per-subject and per-recording tables, error analysis and
+  model comparison. When no evaluation is stored it shows the command to run
+  and no example values.
+- Model Laboratory page: architecture summary, expandable checkpoints with
+  training configuration, patient-wise split and validation/test metrics,
+  evaluation history, checkpoint register/activate/unregister, and training
+  controls that appear only after the backend verifies the admin role.
+- Reports page: select a completed analysis, generate a PDF research report,
+  then list and download stored reports.
 
 Everything else is listed as planned, in the app and in this table.
 
@@ -100,9 +150,45 @@ Everything else is listed as planned, in the app and in this table.
 
 - There is no user sign-in, so every upload is reachable by anyone who can call
   the local API. Treat the folder as local research data.
-- Header parsing does not judge signal quality. Flat channels, artifacts and
-  annotation comparison come with the quality and workstation steps.
-- EDF annotations (seizure markers) are not read into the database yet.
+- Header parsing does not judge signal quality. Quality flags and annotation
+  comparison exist as separate steps.
+
+## Expert annotation comparison rules
+
+- EDF+ annotations are read with MNE on upload and stored in the
+  `expert_annotations` table. CSV files have no annotation channel. The import
+  endpoint reads the EDF+ annotation channel again; when that channel is empty
+  and the recording is a CHB-MIT record name, it falls back to
+  `data/chbmit/<case>/<case>-summary.txt` via `chbmit.summary_annotations` and
+  labels rows with source `chbmit-summary`. CHB-MIT EDF files downloaded here
+  carry no annotation channel, so the summary file is the real label source.
+  The import endpoint replaces the stored rows for one recording. The stored
+  signal file stays read-only.
+- Event-level rule: an AI candidate event matches an expert annotation when
+  their time intervals overlap by more than `min_overlap_seconds` (0 s by
+  default, so any positive overlap counts), the overlap covers at least
+  `min_annotation_coverage` of the annotation and at least
+  `min_event_coverage` of the event. Both coverages are fractions from 0 to 1
+  (0% to 100%). A shared edge with zero overlap does not match.
+- Match mode `any`: one interval can match several intervals on the other
+  side. Match mode `one_to_one`: each event and each annotation can be used by
+  one match only. Pairs are taken in order of largest overlap first, then
+  earliest start time.
+- The response lists `matches` (each pair with overlap and coverage),
+  `missed_annotations` (expert events with no AI match) and `extra_events`
+  (AI flags with no expert annotation), plus summary counts. Matched event
+  indices are not returned as a second copy; the UI reads them from `matches`.
+  The active rule text is returned in `rule`.
+- Window-level rule: a window is expert-positive when its overlap with one or
+  more annotations covers at least `window_overlap_fraction` of the window
+  (0.5 by default, so at least half the window) with positive overlap. A
+  window is AI-positive when its smoothed seizure probability reaches the
+  analysis threshold. Counts and sensitivity, precision, specificity, F1 and
+  accuracy are returned in `window_comparison`. If no annotations exist or an
+  older analysis has no stored window scores, the result says it is not
+  available instead of inventing values.
+- Every comparison response carries the disclaimer "Research finding only.
+  Not a medical diagnosis."
 
 ## Signal processing rules
 
@@ -425,9 +511,29 @@ Rules:
   guard at inference, so every window is scored.
 - Each saved candidate event has `start_time`, `end_time`, `predicted_class`
   (`seizure`) and `model_score` (largest smoothed probability inside the
-  event). `uncertainty` and `relevant_channels` are null until Step 6. Each
-  analysis response carries the disclaimer: research finding only, not a
-  medical diagnosis.
+  event). Each analysis response carries the disclaimer: research finding
+  only, not a medical diagnosis.
+- Step 6 fields on each candidate event: `uncertainty` is the scaled binary
+  entropy of the event peak probability (0 firm, 1 near 0.5).
+  `relevant_channels` lists the top 5 positive channel contributions
+  (`channel`, `contribution`, `share`) from the linear model weights times the
+  scaled window features at the peak window. `scoring.quality` counts flat
+  (std below 0.05 µV) and high-amplitude (above 500 µV peak-to-peak) windows
+  per channel with plain warning strings. These checks warn; they do not drop
+  windows.
+- Calibration: `python -m app.ml.calibration --features data/features/chbmit
+  --model models/seizure-chbmit/seed-42` scores the held-out validation and
+  test windows and writes Brier score, ECE and reliability bins into the
+  checkpoint and metrics. The registry shows the report in
+  `evaluation_metadata.calibration`. New training runs compute it too.
+- Measured calibration on the local exported windows: seed 42 validation
+  Brier 0.4075, ECE 0.4907 (16,766 windows); test Brier 0.2577, ECE 0.3198
+  (27,950 windows). Seed 43 test Brier 0.2654, ECE 0.3296. Seed 44 test Brier
+  0.2179, ECE 0.2793. High ECE means the probabilities are poorly calibrated,
+  as expected from the false-alarm result above.
+- The AI Analysis page queues jobs, refreshes pending jobs, and shows the
+  summary, quality warnings, calibration, candidate-event table with
+  uncertainty and top channels, and the expert annotation comparison panel.
 
 Measured smoke check on the real record `chb02/chb02_16.edf` with
 `models/seizure-chbmit/seed-42` (isolated temporary database, not the dev
@@ -545,6 +651,78 @@ Notes:
 - The single-seed table above uses seed 42 with the older EEGNet thread setting,
   so its EEGNet row can differ in the third decimal. Quote the seed table.
 
+## Research Analytics evaluation script
+
+The Research Analytics page reads stored runs from `GET /api/v1/research/metrics`.
+Real metrics are written by `app.ml.evaluation`, which loads local exported
+features and saved checkpoints and measures the held-out partition again:
+
+```bash
+cd backend
+./.venv/Scripts/python.exe -m app.ml.evaluation \
+  --features data/features/chbmit \
+  --model-dir seizure-chbmit/seed-42,seizure-chbmit/seed-43,seizure-chbmit/seed-44 \
+  --model-name seizure-chbmit-seed42,seizure-chbmit-seed43,seizure-chbmit-seed44
+```
+
+Options: `--partition test`, `--dataset chbmit`, `--version 0.1.0`,
+`--bootstrap 200` and `--bootstrap-seed 0`.
+
+What the script measures and stores in the `research_evaluations` table:
+
+- Window level at the saved checkpoint threshold: confusion matrix, AUROC,
+  AUPRC, sensitivity (recall), specificity, precision, F1 and accuracy.
+- Event level: detected seizures, sensitivity, precision, F1, false alarms,
+  false alarms per hour and detection delay. Event precision is detected
+  seizures divided by predicted events; event sensitivity is detected seizures
+  divided by annotated seizures.
+- ROC curve and precision-recall curve points (thresholds included).
+- Per-subject and per-recording results with event and window metrics.
+- 95% percentile bootstrap confidence intervals: windows for window metrics
+  (AUROC, AUPRC, precision, recall, specificity, F1, accuracy), records for
+  event metrics (sensitivity, precision, F1, false alarms per hour).
+- Calibration on raw window probabilities: Brier score, ECE and reliability
+  bins.
+- Error analysis: missed seizures, all false-alarm events, the top 10
+  background windows by probability and the lowest 10 seizure windows.
+- Model comparison across stored runs, using the latest run per model.
+- Processing time measured around feature loading, scoring and metric
+  calculation (database writes excluded).
+
+Measured local runs on the held-out test patients `chb01`, `chb02`, `chb17`
+(9 records, 7.92 h, 9 seizures, 27,950 windows, threshold 0.05, bootstrap 200):
+
+| Model | AUROC | AUPRC | Seizures detected | False alarms / hour | Processing time (s) |
+| --- | --- | --- | --- | --- | --- |
+| seizure-chbmit-seed42 | 0.859 | 0.092 | 9/9 | 77.41 | 1.14 |
+| seizure-chbmit-seed43 | 0.822 | 0.071 | 9/9 | 80.44 | 0.97 |
+| seizure-chbmit-seed44 | 0.745 | 0.050 | 9/9 | 77.41 | 1.23 |
+
+These runs were stored in the local development database. The low AUPRC
+(positive-window rate about 0.023) and high false-alarm rate show the current
+model is a baseline only. Every response carries the disclaimer "Research
+finding only. Not a medical diagnosis."
+
+## PDF reports
+
+`POST /api/v1/analyses/{id}/report` builds a ReportLab PDF from a completed
+analysis and stores it under `backend/reports`. `GET /api/v1/reports` lists
+stored reports and `GET /api/v1/reports/{id}/download` returns the PDF.
+
+Report sections:
+
+- Mandatory research-only disclaimer on the first page and in every footer.
+- Recording metadata and model version/architecture/training dataset.
+- Analysis settings, processing time, decision threshold and event rule.
+- Signal-quality counts and warnings.
+- Candidate events with score, uncertainty and top channel contributions.
+- Expert annotation comparison (event and window level) with the active rules.
+- Limitations section.
+
+The Reports page generates reports from completed analyses and downloads stored
+PDFs. It never invents an analysis; a missing or non-completed analysis is
+rejected.
+
 ## Tests
 
 ```bash
@@ -555,7 +733,10 @@ cd backend
 The upload tests build a small real EDF file with `tests/edf_factory.py`, then
 send it through the API. They cover metadata, checksum, channel list, delete,
 unsupported type, malformed EDF, size limit, unsafe filename, CSV with and
-without a rate, and empty files. The processing tests cover the signal view,
+without a rate, and empty files. Research tests cover the evaluation script on
+a real feature export, metric storage and the `/api/v1/research/metrics`
+endpoint, plus CHB-MIT summary auto-import and PDF generation/download. Images
+are not part of the PDF test; it checks the real PDF bytes and disclaimer. The processing tests cover the signal view,
 channel and range selection, filter limits, notch reporting, segmentation with
 band powers and the saved processing status. The dataset tests cover checksum
 verification, the manifest, re-download rules, mismatch cleanup and the `T1`/`T2`
@@ -574,13 +755,14 @@ reproduces the reported accuracy.
 Neuroguard AI/
   backend/
     app/
-      api/v1/          Routers: system, eeg, models (analysis next)
+      api/v1/          Routers: system, eeg, models, analyses, research, reports
       core/            Settings and logging
       db/              Engine, session, ORM models
       eeg/             Upload storage, EDF/CSV header reader, service
       datasets/        Downloaders, checksums, annotation and label readers
-      ml/              Epoching, band-power features, subject split, export
+      ml/              Epoching, band-power features, subject split, export, evaluation
       processing/      Filters, normalisation, Welch features, segmentation
+      reports/         ReportLab PDF builder and report storage
       schemas/         Pydantic response models
       main.py          App factory, CORS, lifespan
     tests/             pytest suite and the EDF test-file writer
@@ -699,10 +881,15 @@ authorization.
 
 ## Limitations
 
-There is no AI model, explainability output, quality score or report yet. Do
-not plan research work that depends on them. The workstation shows one stored
-recording at a time and has no event or annotation overlays. Segmentation runs
-inside the request and loads the whole recording into memory, so very long
+Training controls are disabled until `NEUROGUARD_ADMIN_TOKEN` is set on the
+backend; the admin token is a shared secret, not a user account system. The
+seizure model has about 77-80 false alarms per hour on the
+held-out test set and is not usable for detection. Uncertainty and channel
+attribution are simple linear-model measures, and calibration is poor (test ECE
+about 0.28-0.33). Quality checks only flag flat and high-amplitude windows. The
+workstation shows one stored recording at a time. Reports contain text and
+tables from stored results; they do not embed EEG trace images. Segmentation
+runs inside the request and loads the whole recording into memory, so very long
 files take time and RAM.
 
 ## Disclaimer
