@@ -264,6 +264,11 @@ def test_load_corpus_and_seed_study_on_synthetic_cases(tmp_path: Path) -> None:
     assert metrics["test"]["seizures"] == 2
     assert metrics["test"]["detected"] == 2
     assert metrics["threshold_rule"].startswith("chosen on validation patients")
+    assert metrics["temperature"] > 0
+    assert metrics["event_config"]["smooth_windows"] >= 1
+    assert metrics["calibration"]["temperature"] == metrics["temperature"]
+    assert "bins" in metrics["calibration"]
+    assert "uncalibrated_bins" in metrics["calibration"]
 
     model, checkpoint = seizure.load_checkpoint(output / "seed-1" / "model.pt")
     assert checkpoint["threshold"] == pytest.approx(metrics["threshold"])
@@ -279,3 +284,123 @@ def test_load_corpus_and_seed_study_on_synthetic_cases(tmp_path: Path) -> None:
     with torch.no_grad():
         reloaded = model(torch.from_numpy(scaled[:5])).argmax(dim=1).numpy()
     assert reloaded.shape == (5,)
+
+
+def test_choose_event_rule_tunes_threshold_and_merge_gap_on_validation() -> None:
+    corpus = _event_corpus()
+    probabilities = np.zeros(len(corpus.onsets), dtype=np.float64)
+    probabilities[18:30] = 0.9  # one event overlapping the seizure [20, 30)
+    probabilities[[40, 41, 45, 46]] = 0.9  # two 3 s bursts
+    grid = (
+        seizure.EventConfig(smooth_windows=1, min_event_seconds=4.0, merge_gap_seconds=3.0),
+        seizure.EventConfig(smooth_windows=1, min_event_seconds=4.0, merge_gap_seconds=1.0),
+    )
+
+    threshold, rule, stats = seizure.choose_event_rule(
+        corpus, probabilities, ["chb02"], grid=grid, thresholds=(0.5,)
+    )
+
+    assert threshold == 0.5
+    # A 3 s gap bridges the two bursts into one 8 s event (a false alarm).
+    # A 1 s gap keeps them separate; both 3 s bursts are then dropped.
+    assert rule.merge_gap_seconds == 1.0
+    assert stats["detected"] == 1 and stats["seizures"] == 1
+    assert stats["false_alarms"] == 0
+    assert stats["event_f1"] == pytest.approx(1.0)
+    assert stats["event_config"]["merge_gap_seconds"] == 1.0
+    assert stats["threshold"] == 0.5
+
+
+def test_load_corpus_reads_context_features_and_recording_normalisation(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "features"
+    folder = root / "chb02"
+    folder.mkdir(parents=True)
+    channels = ["A-B", "B-C"]
+    X = np.ones((3, 2, 10), dtype=np.float32)
+    rel_path = "chb02/chb02_01.edf"
+    np.savez_compressed(
+        folder / "features.npz",
+        X=X,
+        y=np.asarray(["background", "seizure", "background"]),
+        subjects=np.asarray(["chb02"] * 3),
+        groups=np.asarray([rel_path] * 3),
+        onsets=np.asarray([0.0, 1.0, 2.0]),
+        channels=np.asarray(channels),
+        bands=np.asarray(list(BAND_ORDER)),
+    )
+    meta = {
+        "channels": channels,
+        "bands": list(BAND_ORDER),
+        "sampling_rate": 256.0,
+        "config": {
+            "window_seconds": 2.0,
+            "stride_seconds": 1.0,
+            "context_seconds": 8.0,
+            "normalisation": "per_recording_robust_z",
+        },
+        "records": [{"path": rel_path, "duration_seconds": 10.0, "seizures": [[1.0, 2.0]]}],
+    }
+    (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+    corpus = seizure.load_corpus(root)
+
+    assert corpus.features_per_channel == 10
+    assert corpus.normalisation == "per_recording_robust_z"
+    assert corpus.feature_config["context_seconds"] == 8.0
+    matrix = seizure.prepare_corpus_matrix(corpus)
+    assert matrix.shape == (3, 20)
+    assert np.isfinite(matrix).all()
+
+    # A 10-feature file with a legacy window config is refused.
+    np.savez_compressed(
+        folder / "features.npz",
+        X=np.ones((3, 2, 5), dtype=np.float32),
+        y=np.asarray(["background", "seizure", "background"]),
+        subjects=np.asarray(["chb02"] * 3),
+        groups=np.asarray([rel_path] * 3),
+        onsets=np.asarray([0.0, 1.0, 2.0]),
+        channels=np.asarray(channels),
+        bands=np.asarray(list(BAND_ORDER)),
+    )
+    with pytest.raises(ValueError):
+        seizure.load_corpus(root)
+
+
+def test_xgboost_training_reloads_and_scores_synthetic_cases(tmp_path: Path) -> None:
+    features = tmp_path / "features"
+    _write_synthetic_root(features, cases=10)
+    corpus = seizure.load_corpus(features)
+    config = seizure.SeizureModelConfig(model="xgboost", epochs=8, patience=8, seed=1)
+    output = tmp_path / "xgb-model"
+
+    run = seizure.train_seizure_model(
+        corpus, config=config, output_dir=output, progress=None
+    )
+
+    assert run["model_type"] == "xgboost"
+    assert run["architecture"] == "xgboost_context_bandpower"
+    assert run["model"] == "xgboost on window band powers"
+    assert run["temperature"] > 0
+    assert run["event_config"] == run["threshold_validation_stats"]["event_config"]
+    assert (output / "booster.json").is_file()
+    metrics = json.loads((output / "metrics.json").read_text())
+    assert metrics["config"]["model"] == "xgboost"
+    assert metrics["config"]["smooth_windows"] == run["event_config"]["smooth_windows"]
+
+    model, checkpoint = seizure.load_checkpoint(output / "model.pt")
+    assert isinstance(model, seizure.XGBoostSeizureModel)
+    assert checkpoint["model_type"] == "xgboost"
+    assert checkpoint["booster_file"] == "booster.json"
+    assert seizure.checkpoint_architecture(checkpoint) == "xgboost_context_bandpower"
+    matrix = seizure.prepare_corpus_matrix(corpus, checkpoint["feature_config"])
+    probabilities = seizure.predict_seizure_probability(
+        model,
+        matrix[:5],
+        checkpoint["feature_mean"],
+        checkpoint["feature_std"],
+        checkpoint["temperature"],
+    )
+    assert probabilities.shape == (5,)
+    assert np.all((probabilities >= 0.0) & (probabilities <= 1.0))

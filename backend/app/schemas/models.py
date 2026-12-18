@@ -126,9 +126,29 @@ class TrainingJob(BaseModel):
     seeds: list[int]
     epochs: int | None = None
     status: str
+    seeds_done: int = 0
+    current_seed: int | None = None
+    message: str | None = None
     started_at: datetime
     finished_at: datetime | None = None
     error: str | None = None
+
+
+class ModelComparisonMetric(BaseModel):
+    mean: float
+    std: float
+    min: float
+    max: float
+    n: int
+
+
+class ModelComparisonGroup(BaseModel):
+    architecture: str
+    dataset: str | None = None
+    checkpoint_count: int
+    seeds: list[int] = Field(default_factory=list)
+    checkpoints: list[str] = Field(default_factory=list)
+    metrics: dict[str, ModelComparisonMetric] = Field(default_factory=dict)
 
 
 class TrainingRequest(BaseModel):
@@ -147,6 +167,7 @@ class ModelLabResponse(BaseModel):
     registered_models: list[ModelEntryResponse] = Field(default_factory=list)
     active_model_id: str | None = None
     checkpoints: list[CheckpointSummary] = Field(default_factory=list)
+    comparisons: list[ModelComparisonGroup] = Field(default_factory=list)
     evaluations: list[EvaluationSummary] = Field(default_factory=list)
     training: TrainingRoleStatus
     training_recipes: list[TrainingRecipe] = Field(default_factory=list)

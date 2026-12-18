@@ -172,6 +172,26 @@ class ResearchEvaluation(Base):
     metrics: Mapped[str] = mapped_column(Text, default="{}")
 
 
+class TrainingRun(Base):
+    """One real training job started from the Model Laboratory."""
+
+    __tablename__ = "training_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    recipe: Mapped[str] = mapped_column(String(64))
+    run_name: Mapped[str] = mapped_column(String(80))
+    output_folder: Mapped[str] = mapped_column(String(256))
+    seeds: Mapped[str] = mapped_column(Text, default="[]")
+    epochs: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="running")
+    seeds_done: Mapped[int] = mapped_column(Integer, default=0)
+    current_seed: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
 

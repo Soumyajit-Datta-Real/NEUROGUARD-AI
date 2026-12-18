@@ -58,11 +58,14 @@ are in [`docs/step5-plan.md`](docs/step5-plan.md).
   on disk.
 - `GET /api/v1/models/lab` - Model Laboratory catalog: architectures, registered
   models, checkpoints with training configuration, split, validation and test
-  metrics, stored evaluation history, training role status and training jobs.
-  Send `X-Admin-Token` to show the authorized role.
+  metrics, per-group checkpoint comparison from stored test metrics, stored
+  evaluation history, training role status and persisted training jobs with
+  seed progress. Send `X-Admin-Token` to show the authorized role.
 - `POST /api/v1/models/lab/training` - start a real training run on exported
   features. Returns 403 until the admin token matches
-  `NEUROGUARD_ADMIN_TOKEN`.
+  `NEUROGUARD_ADMIN_TOKEN`. Job state is stored in the `training_jobs` table,
+  so the list survives a restart; a job left running is marked failed on
+  startup.
 - `POST /api/v1/analyses` - queue inference for a stored EDF recording.
 - `GET /api/v1/analyses` and `GET /api/v1/analyses/{id}` - job status, scoring
   summary, quality warnings and candidate events with uncertainty and channel
@@ -124,8 +127,11 @@ are in [`docs/step5-plan.md`](docs/step5-plan.md).
   and no example values.
 - Model Laboratory page: architecture summary, expandable checkpoints with
   training configuration, patient-wise split and validation/test metrics,
-  evaluation history, checkpoint register/activate/unregister, and training
-  controls that appear only after the backend verifies the admin role.
+  checkpoint comparison cards with mean, sample standard deviation and range
+  per architecture and dataset, evaluation history, checkpoint
+  register/activate/unregister, and training controls that appear only after
+  the backend verifies the admin role. Training jobs show live seed progress
+  and refresh every 3 s while a job runs.
 - AI Analysis page: opt-in Nemotron Ultra explanations for completed inference
   jobs. The language model explains structured results and does not inspect raw
   signals or perform the EEG classifier's job.
@@ -399,83 +405,146 @@ Seizure feature export:
 ```
 
 - Output goes to `data/features/chbmit/<case>/`: `features.npz` (X = windows x
-  channels x 5 bands, y, subjects, groups, onsets, channels, bands),
-  `meta.json` and `split.json`.
+  channels x 10 features: five bands on the 2 s window and five on an 8 s
+  context window, y, subjects, groups, onsets, channels, bands, and per-record
+  `norm_groups`, `norm_median`, `norm_scale`), `meta.json` and `split.json`.
 - Every window is filtered with a 0.5-45 Hz band-pass and a 60 Hz notch. The
-  five bands are the same as Step 4: delta, theta, alpha, beta and gamma.
+  five bands are delta, theta, alpha, beta and gamma.
+- Every candidate window is checked for artifacts on the filtered 2 s window:
+  any channel standard deviation below 0.05 µV (`flat_channel`) or any channel
+  peak-to-peak value above 2000 µV (`amplitude`). Guard windows are also
+  checked so per-recording normalisation matches inference; only labelled
+  (non-guard) clean windows are stored.
+- `norm_median` and `norm_scale` hold the robust statistics (median, IQR /
+  1.349 with standard-deviation and 1.0 fallbacks) of log1p band powers over
+  every clean candidate window of each record. Training applies per-recording
+  robust z-scoring with these stored statistics and clips to ±10. Raw band
+  powers are stored unscaled in X.
 - Only records in the verified manifest are used. The channel list and the
   sampling rate must match inside a case.
-- Measured on `chb02/chb02_16.edf`: 897 windows (82 `seizure`, 815
-  `background`), X shape 897 x 23 x 5, float32, values from 0.0003 to 289,465.9.
+- Measured on `chb02/chb02_16.edf`: 958 candidate windows, 168 rejected (all
+  `amplitude`), 790 clean windows, and 731 labelled windows (`73 seizure`,
+  `658 background`) after the 30 s guard. X shape 731 x 23 x 10, float32.
 
-All 14 downloaded cases are exported: 22 records, 20.271 h, 35 labelled
-seizures, 70,818 windows (2,694 `seizure`, 68,124 `background`). After the
-dummy-channel fix the case channel counts are 23 for 12 cases, 18 for `chb13`
-and 32 for `chb15` (it has extra `-Ref` channels). CHB-MIT montages differ by
-case. Only 17 channels are shared by all 14 cases; the model loader keeps the
-shared channels only.
+All 20 downloaded cases are exported: 59 records, 98.796 h, 76 labelled
+seizures, 344,853 kept windows (4,974 `seizure`, 339,879 `background`). 6,215
+candidate windows were rejected (12 `flat_channel`, 6,203 `amplitude`). After
+the dummy-channel fix the case channel counts are 23 for 18 cases, 18 for
+`chb13` and 32 for `chb15` (it has extra `-Ref` channels). CHB-MIT montages
+differ by case. Only 17 channels are shared by all 20 cases; the model loader
+keeps the shared channels only.
 
-### Seizure model and event evaluation (first measured result)
+### Seizure model, feature upgrade and validation tuning
 
-`app/ml/seizure.py` trains logistic regression on the window band powers and
-scores events:
+`app/ml/seizure.py` trains logistic regression (default) or XGBoost on the
+window features and tunes the threshold and event rule on validation. Measured
+runs:
 
 ```bash
-./.venv/Scripts/python.exe -m app.ml.seizure --features data/features/chbmit --output models/seizure-chbmit --seeds 42,43,44 --epochs 200
+./.venv/Scripts/python.exe -m app.ml.seizure --features data/features/chbmit --output models/seizure-context-logistic --seeds 42,43,44 --epochs 200 --model logistic --class-weighting none
+./.venv/Scripts/python.exe -m app.ml.seizure --features data/features/chbmit --output models/seizure-context-xgboost --seeds 42,43,44 --epochs 200 --model xgboost --class-weighting balanced
 ```
 
 Rules:
 
 - The patient split is fixed at seed 42 with fractions 0.6 / 0.2 / 0.2 for all
-  model seeds. Train: 8 patients (8 records, 7.56 h, 18 seizures, 26,102
-  windows). Validation: 3 patients `chb08`, `chb11`, `chb16` (5 records, 4.79 h,
-  8 seizures, 16,766 windows). Test: 3 patients `chb01`, `chb02`, `chb17`
-  (9 records, 7.92 h, 9 seizures, 27,950 windows).
-- Features are log1p band powers of the 17 shared channels (85 values). The
-  scaler uses training patients only. Class weights from the training windows:
-  background 0.518, seizure 14.582.
-- Validation picks the best epoch by window balanced accuracy. The threshold is
-  picked on validation by event F1 over a 0.05-0.95 grid. Test is scored once
-  with that checkpoint and threshold.
-- Event rule: centred 3-window moving average; a window is positive when its
-  smoothed probability reaches the threshold; positive windows merge when the
-  gap is at most 1 s; events shorter than 4 s are dropped. A seizure is detected
-  when a predicted event overlaps it. A false alarm is a predicted event that
-  overlaps no seizure; the rate uses all recording hours of the partition.
-  Delay is predicted event start minus seizure start; negative means early.
+  model seeds. Train: 12 patients (`chb05`, `chb06`, `chb07`, `chb10`,
+  `chb11`, `chb13`, `chb14`, `chb15`, `chb16`, `chb18`, `chb19`, `chb20`; 27
+  records, 53.639 h, 39 seizures, 186,044 windows). Validation: 4 patients
+  `chb02`, `chb03`, `chb12`, `chb17` (14 records, 13.273 h, 17 seizures, 46,132
+  windows). Test: 4 patients `chb01`, `chb04`, `chb08`, `chb09` (18 records,
+  31.884 h, 20 seizures, 112,677 windows).
+- Features per window: 17 shared channels, each with five Welch band powers on
+  the 2 s window and five on the 8 s context window centred on the same
+  midpoint (170 values). Powers are log1p-compressed and normalised per
+  recording with the stored robust median and scale, then clipped to ±10. The
+  training scaler uses training windows only.
+- Artifact rejection runs on the filtered 2 s window: any channel std below
+  0.05 µV (`flat_channel`) or peak-to-peak above 2000 µV (`amplitude`).
+  Rejected windows are dropped and counted.
+- Logistic regression uses no class weights (`background` 1.0, `seizure` 1.0).
+  XGBoost uses balanced training weights (`background` 0.506, `seizure`
+  41.270). The no-weight logistic recipe was selected by higher validation
+  event F1 and lower validation ECE than the balanced-weight probe.
+- Validation picks the best epoch by window balanced accuracy for logistic
+  regression (early stopping 30 epochs) and the best boosting round by
+  validation AUCPR for XGBoost (early stopping 30 rounds). One temperature
+  factor is fitted on validation logits by negative log-likelihood. The event
+  threshold (0.05-0.95, step 0.025) and event rule (12 rules: smoothing 1/3/5
+  windows, merge gap 1/3 s, minimum duration 4/8 s) are picked together on
+  validation by event F1; ties go to fewer false alarms, then the threshold
+  closest to 0.5, then the lower threshold, then the earlier rule. Test is
+  scored once with the selected checkpoint, temperature, threshold and rule.
+- Event rule: centred moving average of window probabilities; a window is
+  positive when its smoothed probability reaches the threshold; positive
+  windows merge when the gap is at most the merge gap; events shorter than the
+  minimum duration are dropped. A seizure is detected when a predicted event
+  overlaps it. A false alarm is a predicted event that overlaps no seizure;
+  the rate uses all recording hours of the partition. Delay is predicted event
+  start minus seizure start; negative means early.
 
-Measured test results (3 held-out patients, 9 seizures, 7.92 h):
+Measured test results (4 held-out patients, 20 seizures, 31.884 h):
 
-| Seed | Detected | Sensitivity | False alarms | False alarms / hour | Window balanced accuracy | Median delay (s) | Best epoch |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 42 | 9/9 | 1.000 | 613 | 77.41 | 0.679 | -1.0 | 39 |
-| 43 | 9/9 | 1.000 | 637 | 80.44 | 0.657 | -1.0 | 33 |
-| 44 | 9/9 | 1.000 | 613 | 77.41 | 0.641 | -1.0 | 21 |
-| Mean ± std | - | 1.000 ± 0.000 | - | 78.42 ± 1.75 | 0.659 ± 0.019 | -1.0 ± 0.0 | - |
+| Model | Seed | Detected | Sensitivity | False alarms | False alarms / hour | Window balanced accuracy | Median delay (s) | Best epoch / round |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Logistic regression (no class weights) | 42 | 14/20 | 0.700 | 40 | 1.25 | 0.650 | 13.0 | 4 |
+| Logistic regression (no class weights) | 43 | 14/20 | 0.700 | 36 | 1.13 | 0.643 | 11.0 | 48 |
+| Logistic regression (no class weights) | 44 | 14/20 | 0.700 | 32 | 1.00 | 0.648 | 12.0 | 10 |
+| Logistic mean ± std | - | - | 0.700 ± 0.000 | - | 1.13 ± 0.13 | 0.647 ± 0.004 | 12.0 ± 1.0 | - |
+| XGBoost (balanced weights) | 42 | 14/20 | 0.700 | 59 | 1.85 | 0.697 | 11.5 | 67 |
+| XGBoost (balanced weights) | 43 | 13/20 | 0.650 | 73 | 2.29 | 0.689 | 8.0 | 64 |
+| XGBoost (balanced weights) | 44 | 14/20 | 0.700 | 65 | 2.04 | 0.701 | 5.5 | 58 |
+| XGBoost mean ± std | - | - | 0.683 ± 0.029 | - | 2.06 ± 0.22 | 0.696 ± 0.006 | 8.3 ± 3.0 | - |
 
-- Validation (seed 42): 8/8 seizures detected, 172 false alarms (35.88 / h),
-  window balanced accuracy 0.545. The chosen threshold is 0.05 for all seeds,
-  the lower edge of the grid.
-- Per-patient test false alarms per hour over the seeds: `chb01` 44.98-56.31,
-  `chb02` 61.33-66.63, `chb17` 112.42-116.74.
-- Window accuracy is 0.347-0.377. On seed 42 the model marks 18,052 of 27,950
-  test windows (65%) as seizure, while 633 windows are seizure in the labels.
-- Measured conclusion: sensitivity is high on this small test set, but about 78
-  false alarms per hour make the model unusable for event detection. Many
-  background windows receive probability near 1, so the threshold is not the
-  only problem.
+Validation tuning and calibration (temperature T fitted on validation; ECE
+before -> after T):
+
+| Model | Seed | Threshold | Rule (smooth, min s, gap s) | T | Validation detected | Validation FA / h | Validation window BA | Validation ECE | Test ECE | Test Brier |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Logistic | 42 | 0.950 | 5, 8, 3 | 1.328 | 11/17 | 0.90 | 0.729 | 0.0371 -> 0.0483 | 0.0293 -> 0.0413 | 0.0275 -> 0.0275 |
+| Logistic | 43 | 0.925 | 5, 8, 3 | 1.401 | 11/17 | 0.90 | 0.718 | 0.0367 -> 0.0495 | 0.0307 -> 0.0447 | 0.0307 -> 0.0305 |
+| Logistic | 44 | 0.925 | 5, 8, 3 | 1.176 | 11/17 | 0.68 | 0.737 | 0.0306 -> 0.0360 | 0.0212 -> 0.0269 | 0.0210 -> 0.0209 |
+| XGBoost | 42 | 0.950 | 5, 8, 3 | 0.797 | 13/17 | 1.81 | 0.824 | 0.1048 -> 0.0818 | 0.0968 -> 0.0710 | 0.0400 -> 0.0385 |
+| XGBoost | 43 | 0.950 | 3, 8, 3 | 0.795 | 13/17 | 2.18 | 0.823 | 0.1090 -> 0.0848 | 0.1011 -> 0.0742 | 0.0411 -> 0.0392 |
+| XGBoost | 44 | 0.950 | 5, 8, 3 | 0.776 | 13/17 | 1.96 | 0.825 | 0.1170 -> 0.0881 | 0.1088 -> 0.0769 | 0.0421 -> 0.0396 |
+
+- Validation event F1 is 0.550, 0.550 and 0.595 for the logistic seeds and
+  0.481, 0.441 and 0.464 for the XGBoost seeds. Every selected rule uses the
+  8 s minimum duration and 3 s merge gap; smoothing is 5 windows except
+  XGBoost seed 43 (3 windows).
+- Temperature scaling improves test ECE for XGBoost (0.097-0.109 to
+  0.071-0.077). For the unweighted logistic model the fitted factor slightly
+  raises test ECE (0.021-0.031 to 0.027-0.045), though all values are far below
+  the earlier baseline.
+- Per-patient test false alarms per hour (logistic, seeds 42/43/44): `chb01`
+  0.15/0.15/0.15, `chb04` 1.31/1.31/0.38, `chb08` 0.00/0.00/0.00, `chb09`
+  2.61/2.19/2.82. For XGBoost: `chb01` 0.15/0.00/0.30, `chb04`
+  3.00/3.85/3.57, `chb08` 2.00/2.40/2.00, `chb09` 1.67/2.09/1.57.
+- Test window accuracy is 0.980-0.983; the positive-window rate is 1,853 /
+  112,677 = 0.0164.
+- Compared with the earlier baseline (22 records, 14 cases, legacy 2 s
+  features without artifact rejection or normalisation: sensitivity 1.000,
+  78.42 ± 1.75 false alarms/h, window balanced accuracy 0.659 ± 0.019, test ECE
+  0.279-0.330), false alarms fall by about 70-80 times and ECE falls by about
+  6-10 times on the larger corpus. The model still misses 6-7 of 20 test
+  seizures and gives roughly 1-2 false alarms per hour; it is a research
+  finding, not usable for clinical or unsupervised event detection.
 
 Limits:
 
-- 22 of the 686 CHB-MIT records are downloaded (14 of 24 cases). The other 664
-  records are not downloaded or tested.
-- The test set is small: 3 patients, 9 seizures, 7.92 h (2.65 h from `chb01`,
-  2.27 h from `chb02`, 3.01 h from `chb17`). Sensitivity over 9 events has very
-  wide uncertainty.
-- The split is fixed across seeds. The seed spread shows training randomness
-  only, not split uncertainty.
-- The model is a first baseline: window band powers, no artifact rejection on
-  CHB-MIT windows, case-specific montages reduced to 17 shared channels.
+- 59 of the 686 CHB-MIT records are downloaded (20 of 24 cases). The
+  `RECORDS-WITH-SEZURES` list has 139 unique seizure records; 80 of those are
+  still not downloaded, and 627 records are not downloaded at all. `chb21` is
+  not downloaded, so the 20 cases are 20 patients.
+- The test set has 4 patients, 20 seizures and 31.884 h (`chb01` 6.646 h,
+  `chb04` 10.655 h, `chb08` 5.000 h, `chb09` 9.583 h). Sensitivity over 20
+  events and threshold tuning over 17 validation events have wide uncertainty.
+- The split is fixed across seeds. Seed spread shows training randomness only,
+  not split uncertainty.
+- The model keeps 17 shared channels only. Case-specific montages and other
+  channels are ignored.
+- XGBoost has no linear channel attribution; inference returns an empty
+  attribution list with an explanatory note for those checkpoints.
 - Scoring uploaded recordings and inference are built; see the next section.
 
 ## Model registry, inference and job queue
@@ -487,7 +556,7 @@ Built in `app/inference/registry.py`, `app/inference/predictor.py`,
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v1/models/register \
   -H "Content-Type: application/json" \
-  -d "{\"model_name\": \"seizure-chbmit-seed42\", \"version\": \"0.1.0\", \"model_dir\": \"seizure-chbmit/seed-42\", \"activate\": true}"
+  -d "{\"model_name\": \"seizure-context-logistic-seed42\", \"version\": \"0.2.0\", \"model_dir\": \"seizure-context-logistic/seed-42\", \"activate\": true}"
 curl -X POST http://127.0.0.1:8000/api/v1/analyses \
   -H "Content-Type: application/json" \
   -d "{\"recording_id\": \"<id>\", \"acknowledge_experimental\": true}"
@@ -502,9 +571,13 @@ Rules:
   sets the active model. The `models` table stays in sync for
   `analysis.model_id`. Re-registering the same name updates the entry.
 - Registered metadata: model name, version, architecture
-  (`logistic_regression_bandpower`), checkpoint path, training dataset, labels,
-  17 channel names, threshold, event settings, feature settings and the saved
-  test metrics.
+  (`logistic_regression_context_bandpower` for logistic,
+  `xgboost_context_bandpower` for XGBoost, legacy
+  `logistic_regression_bandpower` for old checkpoints), checkpoint path,
+  training dataset, labels, 17 channel names, threshold, event settings,
+  feature settings (2 s window, 8 s context, robust per-recording
+  normalisation, artifact limits), temperature, saved test metrics and
+  calibration report.
 - Inference needs a stored EDF or EDF+ recording at 256 Hz with all 17 model
   channels. Channel names compare without case; extra channels are ignored. CSV
   is rejected because its signal unit is unknown. Use
@@ -536,10 +609,15 @@ Rules:
   `error_message`). Jobs left `running` at a restart become `failed`; jobs left
   `queued` run again. The stored recording file is opened read-only.
 - Worker steps: read the EDF, pick the 17 channels, filter 0.5-45 Hz with a
-  60 Hz notch, cut 2 s windows every 1 s, compute the 5 band powers, log1p,
-  apply the saved scaler, score with the checkpoint, smooth (3 windows),
-  threshold (0.05) and merge (gap 1 s, minimum 4 s). There is no 30 s seizure
-  guard at inference, so every window is scored.
+  60 Hz notch, cut 2 s windows every 1 s, reject artifact windows with the
+  saved rule (0.05 µV flat / 2000 µV peak-to-peak for new checkpoints), compute
+  five band powers on the 2 s window and five on the 8 s context window,
+  log1p, normalise per recording with a robust z-score, apply the saved
+  scaler, score with the checkpoint and its saved temperature, smooth and
+  merge with the saved validation-tuned event rule. There is no 30 s seizure
+  guard at inference, so every clean window is scored. Old checkpoints without
+  feature settings keep the original 2 s band powers, no artifact rejection,
+  no per-recording normalisation and temperature 1.
 - Each saved candidate event has `start_time`, `end_time`, `predicted_class`
   (`seizure`) and `model_score` (largest smoothed probability inside the
   event). Each analysis response carries the disclaimer: research finding
@@ -548,40 +626,49 @@ Rules:
   entropy of the event peak probability (0 firm, 1 near 0.5).
   `relevant_channels` lists the top 5 positive channel contributions
   (`channel`, `contribution`, `share`) from the linear model weights times the
-  scaled window features at the peak window. `scoring.quality` counts flat
-  (std below 0.05 µV) and high-amplitude (above 500 µV peak-to-peak) windows
-  per channel with plain warning strings. These checks warn; they do not drop
-  windows.
+  scaled window features at the peak window. XGBoost checkpoints return an
+  empty list with an explanatory summary note because attribution needs linear
+  band-power weights. `scoring.quality` counts flat (std below 0.05 µV) and
+  high-amplitude (above 500 µV peak-to-peak) windows per channel with plain
+  warning strings. These quality checks warn; artifact rejection drops windows
+  separately using the checkpoint's saved 2000 µV rule.
 - Calibration: `python -m app.ml.calibration --features data/features/chbmit
-  --model models/seizure-chbmit/seed-42` scores the held-out validation and
-  test windows and writes Brier score, ECE and reliability bins into the
-  checkpoint and metrics. The registry shows the report in
+  --model models/seizure-context-logistic/seed-42` fits temperature scaling on
+  validation logits, scores the held-out validation and test windows and
+  writes Brier score, ECE, reliability bins, temperature and uncalibrated bins
+  into the checkpoint and metrics. The registry shows the report in
   `evaluation_metadata.calibration`. New training runs compute it too.
-- Measured calibration on the local exported windows: seed 42 validation
-  Brier 0.4075, ECE 0.4907 (16,766 windows); test Brier 0.2577, ECE 0.3198
-  (27,950 windows). Seed 43 test Brier 0.2654, ECE 0.3296. Seed 44 test Brier
-  0.2179, ECE 0.2793. High ECE means the probabilities are poorly calibrated,
-  as expected from the false-alarm result above.
+- Measured calibration on the local exported windows (validation 46,132
+  windows, test 112,677 windows). Logistic seed 42: validation ECE 0.0371 ->
+  0.0483; test ECE 0.0293 -> 0.0413, test Brier 0.0275. Logistic test ECE after
+  temperature scaling: seed 42 0.0413, seed 43 0.0447, seed 44 0.0269 (before
+  0.0293, 0.0307, 0.0212). XGBoost test ECE after temperature scaling: seed 42
+  0.0710, seed 43 0.0742, seed 44 0.0769 (before 0.0968, 0.1011, 0.1088).
+  Temperature scaling improves XGBoost ECE; logistic ECE rises slightly but
+  stays below 0.05.
 - The AI Analysis page queues jobs, refreshes pending jobs, and shows the
   summary, quality warnings, calibration, candidate-event table with
   uncertainty and top channels, expert annotation comparison, and an opt-in
   Nemotron Ultra explanation for completed results.
 
 Measured smoke check on the real record `chb02/chb02_16.edf` with
-`models/seizure-chbmit/seed-42` (isolated temporary database, not the dev
+`models/seizure-context-logistic/seed-42` (pipeline check, not the dev
 database):
 
-- Preprocessing check: the inference features for onset 10 s match the exported
-  training feature row exactly (max absolute difference 0.0).
-- The file has 23 channels; 17 model channels are used. 959.0 s, 958 windows
-  scored.
-- 25 candidate events and 714 positive windows. Event 12.0-246.0 s (score
-  0.999996) overlaps the labelled seizure 130-212 s, so the seizure is
-  detected. Event rate is 93.85 per hour (all events per hour, true alarms
-  included). The job completed in 1.97 s from create to final status.
-- This is one record and one model seed. The held-out test result of this model
-  is still 9/9 seizures and 78.42 false alarms per hour. The model is not
-  usable for detection yet.
+- Feature check: the inference feature row for onset 10 s matches the exported
+  training row exactly (max absolute difference 0.0) after 8 s context features
+  and per-recording robust normalisation.
+- The file has 23 channels; 17 model channels are used. 958 candidate windows,
+  168 rejected as `amplitude`, 790 windows scored.
+- 1 candidate event 137.0-212.0 s (score 0.999711, uncertainty 0.003815, top
+  channel P8-O2) overlaps the labelled seizure 130-212 s, so the seizure is
+  detected. Event rate is 3.75 per hour (all events per hour, true alarms
+  included). The summary records temperature 1.328, context 8 s and
+  `per_recording_robust_z`.
+- This is one record and one model seed. The held-out test result for seed 42
+  is 14/20 seizures and 1.25 false alarms per hour; the 3-seed mean is 14/20
+  seizures and 1.13 ± 0.13 false alarms per hour. It is not usable for
+  clinical or unsupervised detection.
 
 ## Metrics, baseline and EEGNet
 
@@ -693,8 +780,8 @@ features and saved checkpoints and measures the held-out partition again:
 cd backend
 ./.venv/Scripts/python.exe -m app.ml.evaluation \
   --features data/features/chbmit \
-  --model-dir seizure-chbmit/seed-42,seizure-chbmit/seed-43,seizure-chbmit/seed-44 \
-  --model-name seizure-chbmit-seed42,seizure-chbmit-seed43,seizure-chbmit-seed44
+  --model-dir seizure-context-logistic/seed-42,seizure-context-logistic/seed-43,seizure-context-logistic/seed-44,seizure-context-xgboost/seed-42,seizure-context-xgboost/seed-43,seizure-context-xgboost/seed-44 \
+  --model-name seizure-context-logistic-seed42,seizure-context-logistic-seed43,seizure-context-logistic-seed44,seizure-context-xgboost-seed42,seizure-context-xgboost-seed43,seizure-context-xgboost-seed44
 ```
 
 Options: `--partition test`, `--dataset chbmit`, `--version 0.1.0`,
@@ -713,27 +800,31 @@ What the script measures and stores in the `research_evaluations` table:
 - 95% percentile bootstrap confidence intervals: windows for window metrics
   (AUROC, AUPRC, precision, recall, specificity, F1, accuracy), records for
   event metrics (sensitivity, precision, F1, false alarms per hour).
-- Calibration on raw window probabilities: Brier score, ECE and reliability
-  bins.
+- Calibration on temperature-scaled window probabilities: Brier score, ECE
+  and reliability bins.
 - Error analysis: missed seizures, all false-alarm events, the top 10
   background windows by probability and the lowest 10 seizure windows.
 - Model comparison across stored runs, using the latest run per model.
 - Processing time measured around feature loading, scoring and metric
   calculation (database writes excluded).
 
-Measured local runs on the held-out test patients `chb01`, `chb02`, `chb17`
-(9 records, 7.92 h, 9 seizures, 27,950 windows, threshold 0.05, bootstrap 200):
+Measured local runs on the held-out test patients `chb01`, `chb04`, `chb08`,
+`chb09` (18 records, 31.884 h, 20 seizures, 112,677 windows, bootstrap 200):
 
-| Model | AUROC | AUPRC | Seizures detected | False alarms / hour | Processing time (s) |
-| --- | --- | --- | --- | --- | --- |
-| seizure-chbmit-seed42 | 0.859 | 0.092 | 9/9 | 77.41 | 1.14 |
-| seizure-chbmit-seed43 | 0.822 | 0.071 | 9/9 | 80.44 | 0.97 |
-| seizure-chbmit-seed44 | 0.745 | 0.050 | 9/9 | 77.41 | 1.23 |
+| Model | Threshold | AUROC | AUPRC | Seizures detected | False alarms / hour | Processing time (s) |
+| --- | --- | --- | --- | --- | --- | --- |
+| seizure-context-logistic-seed42 | 0.95 | 0.912 | 0.335 | 14/20 | 1.25 | 9.66 |
+| seizure-context-logistic-seed43 | 0.925 | 0.880 | 0.288 | 14/20 | 1.13 | 8.75 |
+| seizure-context-logistic-seed44 | 0.925 | 0.942 | 0.419 | 14/20 | 1.00 | 9.70 |
+| seizure-context-xgboost-seed42 | 0.95 | 0.943 | 0.379 | 14/20 | 1.85 | 12.81 |
+| seizure-context-xgboost-seed43 | 0.95 | 0.941 | 0.318 | 13/20 | 2.29 | 10.03 |
+| seizure-context-xgboost-seed44 | 0.95 | 0.944 | 0.395 | 14/20 | 2.04 | 9.36 |
 
-These runs were stored in the local development database. The low AUPRC
-(positive-window rate about 0.023) and high false-alarm rate show the current
-model is a baseline only. Every response carries the disclaimer "Research
-finding only. Not a medical diagnosis."
+These runs were stored in the local development database. The positive-window
+rate is 1,853 / 112,677 = 0.0164. AUPRC is 0.288-0.419 and false alarms are
+1.00-2.29 per hour, much improved over the earlier baseline but still far from
+clinical use. Every response carries the disclaimer "Research finding only.
+Not a medical diagnosis."
 
 ## PDF reports
 
@@ -938,8 +1029,11 @@ security controls to run EEG analysis.
   <https://physionet.org/content/eegmat/1.0.0/>. 72 recordings (rest and task)
   under the ODC Attribution License 1.0. The label source for the second
   dataset.
-- **CHB-MIT Scalp EEG** - <https://physionet.org/content/chbmit/1.0.0/>. Kept for
-  future seizure-event detection, which EEGMMIDB cannot support.
+- **CHB-MIT Scalp EEG** - <https://physionet.org/content/chbmit/1.0.0/>. The
+  seizure-event dataset (EEGMMIDB cannot support seizures). 59 verified records
+  from 20 cases are local (98.796 h, 76 labelled seizures, 344,853 kept
+  windows); 139 unique seizure records are listed in
+  `RECORDS-WITH-SEZURES`.
 - Future corpora (TUSZ, TUEV, TUAB, TUAR) are listed on the Dataset Information
   page. Each has its own license, montage and annotation protocol. They are never
   merged without documenting the differences.
@@ -962,14 +1056,18 @@ authorization.
 
 Training controls are disabled until `NEUROGUARD_ADMIN_TOKEN` is set on the
 backend; the admin token is a shared secret, not a user account system. The
-seizure model has about 77-80 false alarms per hour on the
-held-out test set and is not usable for detection. Uncertainty and channel
-attribution are simple linear-model measures, and calibration is poor (test ECE
-about 0.28-0.33). Quality checks only flag flat and high-amplitude windows. The
-workstation shows one stored recording at a time. Reports contain text and
-tables from stored results; they do not embed EEG trace images. Segmentation
-runs inside the request and loads the whole recording into memory, so very long
-files take time and RAM.
+seizure model (3 seeds, 4 held-out test patients, 20 seizures) detects
+0.68-0.70 of test seizures at 1.0-2.3 false alarms per hour with test ECE
+0.027-0.077; it is not usable for clinical or unsupervised event detection.
+Threshold and event rule are tuned on only 4 validation patients (17 seizures),
+and 627 of the 686 CHB-MIT records are not downloaded. XGBoost checkpoints have
+no channel attribution. Uncertainty and channel attribution are simple
+linear-model measures. Quality checks flag flat and high-amplitude windows, and
+model artifact rejection drops flat or above-2000 µV windows. The workstation
+shows one stored recording at a time. Reports contain text and tables from
+stored results; they do not embed EEG trace images. Segmentation runs inside
+the request and loads the whole recording into memory, so very long files take
+time and RAM.
 
 ## Disclaimer
 

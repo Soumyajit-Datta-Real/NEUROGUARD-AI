@@ -6,12 +6,19 @@ The pipeline repeats the feature export used for training:
 2. Pick the model channels by name (case-insensitive). Extra channels are
    ignored. Missing channels stop the analysis.
 3. Filter the recording: 0.5-45 Hz band-pass and a 60 Hz notch.
-4. Cut windows (2 s long, 1 s stride) and compute Welch band powers for the
-   5 bands, log1p transform, apply the training scaler.
-5. Score each window with the checkpoint, smooth the probabilities, and turn
-   them into candidate events with the saved event configuration.
+4. Cut windows (2 s long, 1 s stride). Reject windows that fail the artifact
+   rule saved with the model (flat channel or high peak-to-peak amplitude).
+5. For each kept window compute Welch band powers for the 5 bands on the 2 s
+   window and on the 8 s context window, log1p transform, normalise per
+   recording with the saved mode, then apply the training scaler.
+6. Score each window with the checkpoint and its saved temperature, smooth
+   the probabilities, and turn them into candidate events with the saved
+   event configuration.
 
 There is no seizure guard at inference: the whole recording is scored.
+Checkpoints saved before the feature upgrade have no feature settings; they
+use the original 2 s band powers only, with no artifact rejection, no
+per-recording normalisation and temperature 1.
 """
 
 from __future__ import annotations
@@ -22,6 +29,7 @@ from typing import Any, Callable
 import numpy as np
 
 from app.ml import baseline, calibration, features, seizure
+from app.ml import seizure_features as feature_lib
 from app.processing import engine
 from app.quality import signal_quality
 
@@ -158,6 +166,26 @@ def predict_recording(
     window_seconds = float(spec["window_seconds"])
     stride_seconds = float(spec["stride_seconds"])
     event_cfg = seizure.EventConfig(**entry["event_config"])
+    legacy_features = (
+        "normalisation" not in spec and "context_seconds" not in spec
+    )
+    normalisation = "none" if legacy_features else str(spec.get("normalisation", "none"))
+    context_seconds = float(spec.get("context_seconds", window_seconds))
+    if legacy_features:
+        flat_std_uv = 0.0
+        ptp_limit_uv = float("inf")
+    else:
+        flat_value = spec.get("artifact_flat_std_uv")
+        ptp_value = spec.get("artifact_ptp_limit_uv")
+        flat_std_uv = float(flat_value) if flat_value is not None else 0.05
+        ptp_limit_uv = float(ptp_value) if ptp_value is not None else float("inf")
+    feature_settings = feature_lib.SeizureFeatureConfig(
+        window_seconds=window_seconds,
+        context_seconds=context_seconds,
+        normalisation=normalisation,
+        flat_std_uv=flat_std_uv,
+        ptp_limit_uv=ptp_limit_uv,
+    )
 
     path = Path(recording_path)
     if not path.is_file():
@@ -188,6 +216,7 @@ def predict_recording(
     if progress:
         progress(f"filtered {data.shape[1]} samples on {len(channels)} channels")
 
+    power_cache = feature_lib.BandPowerCache(filtered, signal.sampling_frequency)
     sample_count = filtered.shape[1]
     window_samples = int(round(window_seconds * signal.sampling_frequency))
     if sample_count < window_samples:
@@ -199,22 +228,42 @@ def predict_recording(
     rows: list[np.ndarray] = []
     times: list[float] = []
     window_checks: list[dict[str, Any]] = []
+    rejected_reasons = {reason: 0 for reason in feature_lib.ARTIFACT_REASONS}
     for onset in onsets:
         start = int(round(float(onset) * signal.sampling_frequency))
         end = start + window_samples
         if end > sample_count:
             break
+        epoch = filtered[:, start:end]
+        reason = feature_lib.window_artifact_reason(epoch, feature_settings)
+        if reason is not None:
+            rejected_reasons[reason] += 1
+            continue
         rows.append(
-            features.band_power_matrix(
-                filtered[:, start:end], signal.sampling_frequency
+            feature_lib.window_features(
+                filtered,
+                signal.sampling_frequency,
+                start,
+                window_samples,
+                feature_settings,
+                cache=power_cache,
             )
         )
         window_checks.append(signal_quality.check_window(data[:, start:end], channels))
         times.append(round(float(onset), 6))
     if not rows:
+        if any(rejected_reasons.values()):
+            raise InferenceError(
+                "No clean window could be cut from the recording: every window "
+                "failed the artifact rule (flat channel or high amplitude)."
+            )
         raise InferenceError("No full window could be cut from the recording.")
     onset_array = np.asarray(times, dtype=np.float64)
-    matrix = baseline.prepare_matrix(np.stack(rows).astype(np.float32), log_power=True)
+    matrix = feature_lib.prepare_feature_matrix(
+        np.stack(rows).astype(np.float32),
+        np.asarray(["recording"] * len(rows)),
+        feature_settings.normalisation,
+    )
 
     checkpoint_path = (Path(model_root) / entry["checkpoint_location"]).resolve()
     try:
@@ -227,8 +276,19 @@ def predict_recording(
         )
     try:
         model, checkpoint = seizure.load_checkpoint(checkpoint_path)
+        expected_features = int(np.prod(checkpoint.get("input_shape", [])))
+        if expected_features and matrix.shape[1] != expected_features:
+            raise ValueError(
+                f"checkpoint expects {expected_features} features per window but "
+                f"the saved feature settings produced {matrix.shape[1]}"
+            )
+        temperature = float(checkpoint.get("temperature", 1.0))
         probability = seizure.predict_seizure_probability(
-            model, matrix, checkpoint["feature_mean"], checkpoint["feature_std"]
+            model,
+            matrix,
+            checkpoint["feature_mean"],
+            checkpoint["feature_std"],
+            temperature,
         )
     except Exception as exc:
         raise InferenceError(f"The model could not score these windows: {exc}") from exc
@@ -326,9 +386,17 @@ def predict_recording(
         ),
         "attribution_method": (
             "Linear contribution of scaled window features: (seizure weight - "
-            "background weight) x scaled band power, summed over the 5 bands "
-            "of each channel at the event peak window. Top 5 positive channels."
+            "background weight) x scaled band power, summed over the bands of "
+            "each channel at the event peak window. Top 5 positive channels."
+            if delta is not None
+            else "Not available for this model: channel attribution needs a "
+            "linear band-power checkpoint."
         ),
+        "temperature": round(float(temperature), 6),
+        "context_seconds": feature_settings.context_seconds,
+        "normalisation": feature_settings.normalisation,
+        "artifact_windows": int(sum(rejected_reasons.values())),
+        "artifact_reasons": rejected_reasons,
         "quality": quality,
     }
     return {

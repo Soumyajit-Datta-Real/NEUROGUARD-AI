@@ -20,7 +20,7 @@ What is measured:
 - Per-subject and per-recording results.
 - 95% bootstrap confidence intervals: windows for window metrics, records for
   event metrics.
-- Raw-probability calibration: Brier score, ECE and reliability bins.
+- Temperature-scaled probability calibration: Brier score, ECE and reliability bins.
 - Error analysis: missed seizures, false-alarm events and the most uncertain
   windows.
 
@@ -45,7 +45,8 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.db.models import AuditLog, ResearchEvaluation
 from app.db.session import init_db, session_scope
-from app.ml import baseline, calibration, metrics as metric_functions, seizure
+from app.ml import calibration, seizure
+from app.ml import metrics as metric_functions
 
 ARCHITECTURE = "logistic_regression_bandpower"
 CALIBRATION_BINS = 10
@@ -238,11 +239,31 @@ def evaluate_model(
         float(config.get("merge_gap_seconds", 1.0)),
     )
     threshold = float(checkpoint["threshold"])
+    model_type = seizure.checkpoint_model_type(checkpoint)
+    architecture = str(
+        checkpoint.get("architecture")
+        or (ARCHITECTURE if model_type == "logistic" else "xgboost_bandpower")
+    )
+    temperature = float(checkpoint.get("temperature", 1.0))
 
     test_indices = np.flatnonzero(test_mask)
-    matrix = baseline.prepare_matrix(corpus.X[test_mask], log_power=True)
+    feature_matrix = seizure.prepare_corpus_matrix(
+        corpus, checkpoint.get("feature_config")
+    )
+    expected_features = int(np.prod(checkpoint.get("input_shape", [])))
+    if expected_features and feature_matrix.shape[1] != expected_features:
+        raise ValueError(
+            f"The checkpoint expects {expected_features} features per window but "
+            f"the exported features have {feature_matrix.shape[1]}. Re-export the "
+            "features or use a matching checkpoint."
+        )
+    matrix = feature_matrix[test_mask]
     raw_test = seizure.predict_seizure_probability(
-        model, matrix, checkpoint["feature_mean"], checkpoint["feature_std"]
+        model,
+        matrix,
+        checkpoint["feature_mean"],
+        checkpoint["feature_std"],
+        temperature,
     )
     if progress:
         progress(f"scored {len(test_indices)} {partition} windows")
@@ -526,6 +547,7 @@ def evaluate_model(
             "name": model_name,
             "version": model_version,
             "architecture": architecture,
+            "type": model_type,
         },
         "training": {
             "config": config,
@@ -533,6 +555,7 @@ def evaluate_model(
             "split_seed": config.get("split_seed", split.get("seed")),
         },
         "threshold": threshold,
+        "temperature": temperature,
         "event_config": {
             "smooth_windows": event_config.smooth_windows,
             "min_event_seconds": event_config.min_event_seconds,
@@ -596,9 +619,10 @@ def evaluate_model(
         },
         "calibration": {
             "method": (
-                "Equal-width probability bins on raw window probabilities from the "
-                f"{partition} partition; mean predicted probability against the "
-                "observed seizure fraction."
+                "Equal-width probability bins on window probabilities from the "
+                f"{partition} partition after the saved temperature scaling "
+                "(fitted on validation only); mean predicted probability against "
+                "the observed seizure fraction."
             ),
             "bin_count": CALIBRATION_BINS,
             **calibration_report,
@@ -737,6 +761,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     payload,
                     model_name=model_name,
                     model_version=args.version,
+                    architecture=payload["model"]["architecture"],
                     dataset=args.dataset,
                     partition=args.partition,
                     seed=training.get("seed"),

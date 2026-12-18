@@ -585,6 +585,24 @@ def select_eeg_channels(channel_names: Sequence[str]) -> tuple[list[int], list[s
     return indices, names
 
 
+def load_channels(
+    target_dir: Path = DEFAULT_TARGET,
+    rel_path: str = "chb01/chb01_03.edf",
+) -> list[str]:
+    """Read only the EDF header and return the EEG channel names."""
+    target = Path(target_dir)
+    rel_path = validate_record_path(rel_path)
+    path = target / rel_path
+    if not path.is_file():
+        raise DatasetError(f"{path} is missing. Run the downloader first.")
+    try:
+        raw = mne.io.read_raw_edf(path, preload=False, verbose="ERROR")
+    except Exception as exc:  # MNE raises several unrelated types
+        raise DatasetError(f"Could not read {rel_path}: {exc}") from exc
+    _, channels = select_eeg_channels(raw.ch_names)
+    return channels
+
+
 def load_recording(
     target_dir: Path = DEFAULT_TARGET,
     rel_path: str = "chb01/chb01_03.edf",

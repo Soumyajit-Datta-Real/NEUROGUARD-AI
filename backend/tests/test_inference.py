@@ -629,3 +629,159 @@ def test_failed_inference_marks_the_job_failed(
     assert "checkpoint is missing" in body["error_message"]
     assert body["completed_at"] is not None
     assert client.get(f"{EEG_API}/{recording_id}").json()["processing_status"] == "ready"
+
+
+def _write_context_checkpoint(
+    folder: Path,
+    *,
+    ptp_limit: float = 2000.0,
+    temperature: float = 2.0,
+    model_type: str = "logistic",
+) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    channels = list(MODEL_CHANNELS)
+    features = len(channels) * 10
+    feature_config = {
+        "window_seconds": 2.0,
+        "stride_seconds": 1.0,
+        "context_seconds": 8.0,
+        "normalisation": "per_recording_robust_z",
+        "artifact_flat_std_uv": 0.05,
+        "artifact_ptp_limit_uv": ptp_limit,
+        "sampling_rate": 256.0,
+        "low_cut": 0.5,
+        "high_cut": 45.0,
+        "notch_freq": 60.0,
+        "bands": ["delta", "theta", "alpha", "beta", "gamma"],
+    }
+    checkpoint: dict = {
+        "feature_mean": np.zeros(features, dtype=np.float32),
+        "feature_std": np.ones(features, dtype=np.float32),
+        "labels": ["background", "seizure"],
+        "threshold": 0.5,
+        "input_shape": [len(channels), 10],
+        "channels": channels,
+        "config": {
+            "epochs": 200,
+            "seed": 42,
+            "split_seed": 42,
+            "smooth_windows": 3,
+            "min_event_seconds": 4.0,
+            "merge_gap_seconds": 1.0,
+        },
+        "cases": ["chb02"],
+        "split": {"train": [], "validation": [], "test": []},
+        "model_type": model_type,
+        "temperature": temperature,
+        "feature_config": feature_config,
+    }
+    if model_type == "xgboost":
+        import xgboost as xgb
+
+        rng = np.random.default_rng(5)
+        booster = xgb.train(
+            {"objective": "binary:logistic", "tree_method": "hist", "seed": 5},
+            xgb.DMatrix(
+                rng.random((40, features), dtype=np.float32),
+                label=(rng.random(40) > 0.5).astype(np.float32),
+            ),
+            num_boost_round=2,
+        )
+        booster.save_model(str(folder / "booster.json"))
+        checkpoint.update(
+            {
+                "architecture": "xgboost_bandpower",
+                "booster_file": "booster.json",
+                "best_rounds": 2,
+            }
+        )
+    else:
+        checkpoint.update(
+            {
+                "architecture": "logistic_regression_bandpower",
+                "state_dict": {
+                    "weight": torch.zeros(2, features, dtype=torch.float32),
+                    "bias": torch.tensor([0.0, 1.0], dtype=torch.float32),
+                },
+            }
+        )
+    torch.save(checkpoint, folder / "model.pt")
+    (folder / "metrics.json").write_text(
+        json.dumps(
+            {
+                "dataset": "chbmit",
+                "model": "logistic regression on window band powers",
+                "architecture": checkpoint.get("architecture"),
+                "test": {
+                    "patients": 3,
+                    "records": 9,
+                    "hours": 7.92,
+                    "seizures": 9,
+                    "detected": 9,
+                    "sensitivity": 1.0,
+                    "false_alarms": 613,
+                    "false_alarms_per_hour": 77.41,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    return folder
+
+
+def test_analysis_uses_saved_context_features_and_temperature(
+    client: TestClient, model_root: Path
+) -> None:
+    _write_context_checkpoint(model_root / "ctx" / "seed-42")
+    entry = _register(client, "ctx-model", "ctx/seed-42", activate=True)
+    assert entry["feature_spec"]["context_seconds"] == 8.0
+    assert entry["feature_spec"]["normalisation"] == "per_recording_robust_z"
+    assert entry["feature_spec"]["artifact_ptp_limit_uv"] == 2000.0
+    recording_id, _ = _upload(client, model_root / "tmp", duration_seconds=8.0)
+
+    response = _create_analysis(client, recording_id)
+    assert response.status_code == 201, response.text
+    body = _wait(client, response.json()["id"])
+
+    assert body["status"] == "completed", body
+    assert len(body["events"]) == 1
+    # Bias difference 1 with temperature 2 gives sigmoid(0.5) = 0.622459.
+    assert body["events"][0]["model_score"] == pytest.approx(0.622459, abs=1e-5)
+    scoring = body["scoring"]
+    assert scoring["context_seconds"] == 8.0
+    assert scoring["normalisation"] == "per_recording_robust_z"
+    assert scoring["temperature"] == 2.0
+    assert scoring["artifact_windows"] == 0
+    assert scoring["windows_scored"] == 7
+
+
+def test_analysis_reports_artifact_rejection_when_all_windows_fail(
+    client: TestClient, model_root: Path
+) -> None:
+    _write_context_checkpoint(model_root / "strict" / "seed-42", ptp_limit=1.0)
+    _register(client, "strict-model", "strict/seed-42", activate=True)
+    recording_id, _ = _upload(client, model_root / "tmp", duration_seconds=4.0)
+
+    response = _create_analysis(client, recording_id)
+    assert response.status_code == 201, response.text
+    body = _wait(client, response.json()["id"])
+
+    assert body["status"] == "failed"
+    assert "artifact rule" in body["error_message"]
+
+
+def test_analysis_runs_an_xgboost_checkpoint(client: TestClient, model_root: Path) -> None:
+    _write_context_checkpoint(
+        model_root / "xgb" / "seed-42", model_type="xgboost", temperature=1.0
+    )
+    entry = _register(client, "xgb-model", "xgb/seed-42", activate=True)
+    assert entry["architecture"] == "xgboost_bandpower"
+    recording_id, _ = _upload(client, model_root / "tmp", duration_seconds=8.0)
+
+    response = _create_analysis(client, recording_id)
+    assert response.status_code == 201, response.text
+    body = _wait(client, response.json()["id"])
+
+    assert body["status"] == "completed", body
+    assert body["scoring"]["windows_scored"] == 7
+    assert "Not available" in body["scoring"]["attribution_method"]

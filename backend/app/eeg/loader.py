@@ -110,16 +110,25 @@ def read_edf_header(path: Path) -> EegHeader:
     if raw_extras:
         extras = raw_extras[0]
     n_samps = extras.get("n_samps")
+    n_records = extras.get("n_records")
     # MNE keeps the header unit strings on the raw object; the "units" entry
     # inside _raw_extras holds scale factors, not labels.
     original_units: dict[str, str] = getattr(raw, "_orig_units", {}) or {}
+    duration = n_times / sfreq
 
     kinds = raw.get_channel_types()
     channels: list[ChannelInfo] = []
     for index, name in enumerate(raw.ch_names):
-        channel_rate = None
-        if n_samps is not None and index < len(n_samps) and n_times:
-            channel_rate = float(n_samps[index]) / (n_times / sfreq)
+        channel_rate = sfreq
+        if (
+            n_samps is not None
+            and n_records
+            and index < len(n_samps)
+            and duration > 0
+        ):
+            # EDF stores samples per data record. Total samples for the
+            # channel divided by the recording duration gives its rate.
+            channel_rate = float(n_samps[index]) * float(n_records) / duration
         unit = original_units.get(name) or None
         channels.append(
             ChannelInfo(

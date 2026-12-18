@@ -9,20 +9,21 @@ Training controls need the admin role, proven by the configured admin token.
 from __future__ import annotations
 
 import json
+import math
 import re
 import secrets
 import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.db.models import AuditLog, ResearchEvaluation
+from app.db.models import AuditLog, ResearchEvaluation, TrainingRun
 from app.db.session import session_scope
 from app.inference import registry
 from app.ml import seed_study, seizure
@@ -30,15 +31,40 @@ from app.ml import seed_study, seizure
 log = get_logger(__name__)
 
 RUN_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+SEED_MESSAGE_RE = re.compile(r"\bseed (\d+)\b")
 MAX_JOBS = 20
 MAX_EVALUATIONS = 100
+# Count or context fields that are not held-out quality metrics.
+NON_METRIC_TEST_KEYS = frozenset(
+    {
+        "samples",
+        "patients",
+        "records",
+        "hours",
+        "windows",
+        "seizures",
+        "detected",
+        "predicted_events",
+        "false_alarms",
+    }
+)
 ADMIN_TOKEN_HEADER = "X-Admin-Token"
 TRAINING_RECIPES: tuple[dict[str, str], ...] = (
     {
         "id": "seizure-chbmit",
         "model": "seizure",
         "dataset": "chbmit",
-        "label": "CHB-MIT seizure model (logistic regression on band powers)",
+        "variant": "logistic",
+        "class_weighting": "none",
+        "label": "CHB-MIT seizure model (logistic regression, 2 s + 8 s band powers)",
+    },
+    {
+        "id": "seizure-chbmit-xgboost",
+        "model": "seizure",
+        "dataset": "chbmit",
+        "variant": "xgboost",
+        "class_weighting": "balanced",
+        "label": "CHB-MIT seizure model (XGBoost, 2 s + 8 s band powers)",
     },
     {
         "id": "baseline-eegmat",
@@ -140,7 +166,15 @@ def role_error(admin_token: str | None) -> str:
     )
 
 
-def _architecture(description: str, entry: dict[str, Any] | None) -> str:
+def _architecture(
+    description: str,
+    entry: dict[str, Any] | None,
+    metrics: dict[str, Any] | None = None,
+) -> str:
+    if isinstance(metrics, dict):
+        stored = str(metrics.get("architecture") or "").strip()
+        if stored:
+            return stored
     if entry is not None:
         architecture = str(entry.get("architecture") or "").strip()
         if architecture:
@@ -212,7 +246,7 @@ def _checkpoints(
             {
                 "path": rel_folder,
                 "checkpoint_location": rel_pt,
-                "architecture": _architecture(description, entry),
+                "architecture": _architecture(description, entry, metrics),
                 "description": description,
                 "dataset": str(metrics.get("dataset") or "") or None,
                 "labels": labels,
@@ -293,6 +327,74 @@ def _architectures(
     ]
 
 
+def _comparisons(checkpoints: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Summarise real stored test metrics across checkpoints per architecture and dataset."""
+    groups: dict[tuple[str, str | None], list[dict[str, Any]]] = {}
+    for checkpoint in checkpoints:
+        test = checkpoint.get("test_metrics")
+        if not isinstance(test, dict) or not test:
+            continue
+        key = (str(checkpoint["architecture"]), checkpoint.get("dataset"))
+        groups.setdefault(key, []).append(checkpoint)
+
+    result: list[dict[str, Any]] = []
+    for (architecture, dataset), items in sorted(
+        groups.items(), key=lambda pair: (pair[0][0], pair[0][1] or "")
+    ):
+        metric_keys: set[str] = set()
+        for item in items:
+            for key, value in (item.get("test_metrics") or {}).items():
+                if (
+                    key not in NON_METRIC_TEST_KEYS
+                    and isinstance(value, (int, float))
+                    and not isinstance(value, bool)
+                ):
+                    metric_keys.add(key)
+        metrics: dict[str, dict[str, Any]] = {}
+        for key in sorted(metric_keys):
+            values = [
+                float(item["test_metrics"][key])
+                for item in items
+                if isinstance((item.get("test_metrics") or {}).get(key), (int, float))
+                and not isinstance((item.get("test_metrics") or {}).get(key), bool)
+            ]
+            if not values:
+                continue
+            count = len(values)
+            mean = sum(values) / count
+            variance = (
+                sum((value - mean) ** 2 for value in values) / (count - 1)
+                if count > 1
+                else 0.0
+            )
+            metrics[key] = {
+                "mean": mean,
+                "std": math.sqrt(variance),
+                "min": min(values),
+                "max": max(values),
+                "n": count,
+            }
+        seeds = sorted(
+            {
+                int(item["seed"])
+                for item in items
+                if isinstance(item.get("seed"), int)
+                and not isinstance(item.get("seed"), bool)
+            }
+        )
+        result.append(
+            {
+                "architecture": architecture,
+                "dataset": dataset,
+                "checkpoint_count": len(items),
+                "seeds": seeds,
+                "checkpoints": [str(item["path"]) for item in items],
+                "metrics": metrics,
+            }
+        )
+    return result
+
+
 def _evaluations(db: Session) -> list[dict[str, Any]]:
     rows = db.scalars(
         select(ResearchEvaluation)
@@ -332,15 +434,69 @@ def training_recipes() -> list[dict[str, Any]]:
     ]
 
 
-def _job_response(job: dict[str, Any]) -> dict[str, Any]:
-    return {**job, "seeds": list(job["seeds"])}
+def _job_row_response(row: TrainingRun) -> dict[str, Any]:
+    seeds = _parse_json_text(row.seeds).get("seeds")
+    return {
+        "id": row.id,
+        "recipe": row.recipe,
+        "run_name": row.run_name,
+        "output_folder": row.output_folder,
+        "seeds": [int(seed) for seed in seeds] if isinstance(seeds, list) else [],
+        "epochs": row.epochs,
+        "status": row.status,
+        "seeds_done": int(row.seeds_done or 0),
+        "current_seed": row.current_seed,
+        "message": row.message,
+        "started_at": row.started_at,
+        "finished_at": row.finished_at,
+        "error": row.error,
+    }
 
 
-def list_jobs() -> list[dict[str, Any]]:
-    with _JOBS_LOCK:
-        jobs = [_job_response(job) for job in _JOBS.values()]
-    jobs.sort(key=lambda item: item["started_at"], reverse=True)
-    return jobs[:MAX_JOBS]
+def _seeds_json(seeds: list[int]) -> str:
+    return json.dumps({"seeds": list(seeds)})
+
+
+def _update_job_row(job_id: str, **fields: Any) -> None:
+    try:
+        with session_scope() as db:
+            row = db.get(TrainingRun, job_id)
+            if row is None:
+                return
+            for key, value in fields.items():
+                setattr(row, key, value)
+    except Exception:  # pragma: no cover - progress must not stop training
+        log.exception("Could not save training job %s state", job_id)
+
+
+def list_jobs(db: Session) -> list[dict[str, Any]]:
+    rows = db.scalars(
+        select(TrainingRun)
+        .order_by(TrainingRun.started_at.desc(), TrainingRun.id.desc())
+        .limit(MAX_JOBS)
+    ).all()
+    return [_job_row_response(row) for row in rows]
+
+
+def recover_stale_jobs() -> int:
+    """Mark jobs left running by an earlier process as failed."""
+    changed = 0
+    try:
+        with session_scope() as db:
+            rows = db.scalars(
+                select(TrainingRun).where(TrainingRun.status == "running")
+            ).all()
+            for row in rows:
+                row.status = "failed"
+                row.finished_at = datetime.now(timezone.utc)
+                row.error = (
+                    "The backend stopped while this job was running. Check the "
+                    "run folder or start the job again."
+                )
+                changed += 1
+    except Exception:  # pragma: no cover - startup must not fail on recovery
+        log.exception("Could not recover stale training jobs")
+    return changed
 
 
 def build_lab(db: Session, admin_token: str | None) -> dict[str, Any]:
@@ -354,10 +510,11 @@ def build_lab(db: Session, admin_token: str | None) -> dict[str, Any]:
         "registered_models": registry_models,
         "active_model_id": registry_payload.get("active_model_id"),
         "checkpoints": checkpoints,
+        "comparisons": _comparisons(checkpoints),
         "evaluations": _evaluations(db),
         "training": training_role(admin_token),
         "training_recipes": training_recipes(),
-        "training_jobs": list_jobs(),
+        "training_jobs": list_jobs(db),
         "note": (
             "Checkpoints are scanned from the local model directory. Splits, "
             "configurations and training metrics come from each checkpoint's "
@@ -368,17 +525,24 @@ def build_lab(db: Session, admin_token: str | None) -> dict[str, Any]:
 
 
 def _execute_training(
-    recipe: dict[str, str], output_dir: Path, seeds: list[int], epochs: int | None
+    recipe: dict[str, str],
+    output_dir: Path,
+    seeds: list[int],
+    epochs: int | None,
+    progress: Callable[[str], None] | None = None,
 ) -> None:
     features_dir = _features_dir(recipe["dataset"])
     if recipe["model"] == "seizure":
-        config = (
-            seizure.SeizureModelConfig(epochs=epochs)
-            if epochs is not None
-            else seizure.SeizureModelConfig()
-        )
+        variant = recipe.get("variant") or "logistic"
+        options: dict[str, Any] = {
+            "model": variant,
+            "class_weighting": recipe.get("class_weighting") or "none",
+        }
+        if epochs is not None:
+            options["epochs"] = epochs
+        config = seizure.SeizureModelConfig(**options)
         seizure.run_seed_study(
-            features_dir, output_dir, seeds=seeds, config=config, progress=None
+            features_dir, output_dir, seeds=seeds, config=config, progress=progress
         )
     else:
         seed_study.run_seed_study(
@@ -387,8 +551,36 @@ def _execute_training(
             model=recipe["model"],
             seeds=seeds,
             epochs=epochs,
-            progress=None,
+            progress=progress,
         )
+
+
+def _progress_updater(
+    job_id: str, seeds: list[int]
+) -> Callable[[str], None]:
+    """Build a real progress callback that records completed seeds."""
+    expected = set(seeds)
+    done: set[int] = set()
+
+    def update(message: str) -> None:
+        text = message.strip()
+        match = SEED_MESSAGE_RE.search(text)
+        current_seed: int | None = None
+        if match is not None:
+            parsed = int(match.group(1))
+            if parsed in expected:
+                done.add(parsed)
+                current_seed = parsed
+        fields: dict[str, Any] = {"seeds_done": len(done), "message": text[:500]}
+        if current_seed is not None:
+            fields["current_seed"] = current_seed
+        with _JOBS_LOCK:
+            job = _JOBS.get(job_id)
+            if job is not None:
+                job.update(fields)
+        _update_job_row(job_id, **fields)
+
+    return update
 
 
 def _run_job(
@@ -400,16 +592,27 @@ def _run_job(
 ) -> None:
     error: str | None = None
     try:
-        _execute_training(recipe, output_dir, seeds, epochs)
+        _execute_training(
+            recipe, output_dir, seeds, epochs, progress=_progress_updater(job_id, seeds)
+        )
     except Exception as exc:  # noqa: BLE001 - report the real failure
         error = str(exc) or type(exc).__name__
         log.exception("Training job %s failed", job_id)
+    finished_at = datetime.now(timezone.utc)
+    status = "failed" if error else "completed"
+    fields: dict[str, Any] = {
+        "status": status,
+        "finished_at": finished_at,
+        "error": error,
+        "seeds_done": len(seeds) if error is None else None,
+    }
+    if error is not None:
+        fields.pop("seeds_done")
+    else:
+        fields["current_seed"] = seeds[-1] if seeds else None
+    _update_job_row(job_id, **fields)
     with _JOBS_LOCK:
-        job = _JOBS.get(job_id)
-        if job is not None:
-            job["status"] = "failed" if error else "completed"
-            job["finished_at"] = datetime.now(timezone.utc)
-            job["error"] = error
+        _JOBS.pop(job_id, None)
     try:
         with session_scope() as db:
             db.add(
@@ -479,6 +682,7 @@ def start_training(
         ) from exc
 
     job_id = str(uuid.uuid4())
+    started_at = datetime.now(timezone.utc)
     job: dict[str, Any] = {
         "id": job_id,
         "recipe": recipe,
@@ -487,16 +691,31 @@ def start_training(
         "seeds": clean_seeds,
         "epochs": epochs,
         "status": "running",
-        "started_at": datetime.now(timezone.utc),
+        "seeds_done": 0,
+        "current_seed": None,
+        "message": "Training thread started.",
+        "started_at": started_at,
         "finished_at": None,
         "error": None,
     }
     with _JOBS_LOCK:
-        while len(_JOBS) >= MAX_JOBS:
-            oldest = min(_JOBS, key=lambda key: _JOBS[key]["started_at"])
-            del _JOBS[oldest]
         _JOBS[job_id] = job
 
+    db.add(
+        TrainingRun(
+            id=job_id,
+            recipe=recipe,
+            run_name=name,
+            output_folder=f"runs/{name}",
+            seeds=_seeds_json(clean_seeds),
+            epochs=epochs,
+            status="running",
+            seeds_done=0,
+            current_seed=None,
+            message="Training thread started.",
+            started_at=started_at,
+        )
+    )
     db.add(
         AuditLog(
             action="model.train_start",
@@ -512,4 +731,4 @@ def start_training(
         daemon=True,
         name=f"train-{job_id[:8]}",
     ).start()
-    return _job_response(job)
+    return {**job, "seeds": list(job["seeds"])}

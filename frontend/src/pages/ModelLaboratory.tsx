@@ -18,6 +18,7 @@ import {
   ApiError,
   api,
   type CheckpointSummary,
+  type ModelComparisonGroup,
   type ModelLabResponse,
 } from "../lib/api";
 import { formatBytes, formatDateTime } from "../lib/format";
@@ -62,6 +63,92 @@ function Tile({
       <p className="mt-2 font-mono text-lg text-ink">{value}</p>
       {hint && <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>}
     </div>
+  );
+}
+
+const LOWER_IS_BETTER = new Set(["false_alarms_per_hour"]);
+
+function metricLabel(key: string): string {
+  return key.replace(/_/g, " ");
+}
+
+function ComparisonGroupCard({ group }: { group: ModelComparisonGroup }) {
+  const metrics = Object.entries(group.metrics);
+  return (
+    <div className="rounded-lg border border-border-soft bg-navy-900/40 p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone="info">{group.architecture}</Badge>
+        {group.dataset && <Badge tone="neutral">{group.dataset}</Badge>}
+        <span className="font-mono text-[11px] text-ink-muted">
+          {group.checkpoint_count} checkpoint(s)
+        </span>
+        {group.seeds.length > 0 && (
+          <span className="font-mono text-[11px] text-ink-dim">
+            seeds {group.seeds.join(", ")}
+          </span>
+        )}
+      </div>
+      <p className="mt-2 font-mono text-[10px] break-all text-ink-dim">
+        {group.checkpoints.join(" · ")}
+      </p>
+      {metrics.length === 0 ? (
+        <p className="mt-3 text-xs text-ink-dim">
+          This group has no stored test metrics.
+        </p>
+      ) : (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          {metrics.map(([key, value]) => (
+            <div
+              key={key}
+              className="rounded border border-border-soft bg-navy-850 px-3 py-2"
+            >
+              <p className="text-[10px] tracking-wider text-ink-dim uppercase">
+                {metricLabel(key)}
+                {LOWER_IS_BETTER.has(key) ? " (lower is better)" : ""}
+              </p>
+              <p className="mt-1 font-mono text-base text-ink">
+                {value.mean.toFixed(3)}
+                {value.n > 1 ? (
+                  <span className="text-xs text-ink-muted">
+                    {" "}± {value.std.toFixed(3)}
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-ink-dim"> single run</span>
+                )}
+              </p>
+              <p className="mt-0.5 font-mono text-[10px] text-ink-dim">
+                range {value.min.toFixed(3)}-{value.max.toFixed(3)} · n={value.n}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ComparisonCard({ groups }: { groups: ModelComparisonGroup[] }) {
+  return (
+    <Card
+      title="Checkpoint comparison"
+      subtitle="Test metrics grouped by architecture and dataset. Mean, sample standard deviation (ddof=1) and range are computed from stored checkpoint metrics. No value is inferred."
+    >
+      {groups.length === 0 ? (
+        <p className="text-sm text-ink-muted">
+          No checkpoint has stored test metrics yet. Train or copy a checkpoint
+          with metrics.json to compare runs here.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {groups.map((group) => (
+            <ComparisonGroupCard
+              key={`${group.architecture}:${group.dataset ?? "none"}`}
+              group={group}
+            />
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -266,6 +353,18 @@ export function ModelLaboratory() {
     if (first) setRecipeId(first.id);
   }, [data, recipeId]);
 
+  const hasRunningJob =
+    data?.training_jobs.some((job) => job.status === "running") ?? false;
+
+  useEffect(() => {
+    if (!hasRunningJob) return;
+    const timer = window.setInterval(
+      () => setReloadToken((value) => value + 1),
+      3000,
+    );
+    return () => window.clearInterval(timer);
+  }, [hasRunningJob]);
+
   function applyToken() {
     const clean = tokenInput.trim();
     setAdminToken(clean);
@@ -395,7 +494,7 @@ export function ModelLaboratory() {
 
       {data && (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <Tile
               label="Architectures"
               value={String(data.architectures.length)}
@@ -415,6 +514,11 @@ export function ModelLaboratory() {
               label="Stored evaluations"
               value={String(data.evaluations.length)}
               hint="rows from the evaluation script"
+            />
+            <Tile
+              label="Comparison groups"
+              value={String(data.comparisons.length)}
+              hint="architecture and dataset groups with test metrics"
             />
           </div>
 
@@ -480,6 +584,8 @@ export function ModelLaboratory() {
               </div>
             )}
           </Card>
+
+          <ComparisonCard groups={data.comparisons} />
 
           <Card
             title="Registered models and checkpoint management"
@@ -881,52 +987,93 @@ export function ModelLaboratory() {
               )}
 
               {data.training_jobs.length > 0 && (
-                <div className="overflow-x-auto rounded border border-border-soft">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-navy-900 text-ink-dim">
-                      <tr>
-                        <th className="px-3 py-2 font-medium">Job</th>
-                        <th className="px-3 py-2 font-medium">Recipe</th>
-                        <th className="px-3 py-2 font-medium">Run</th>
-                        <th className="px-3 py-2 font-medium">Seeds</th>
-                        <th className="px-3 py-2 font-medium">Status</th>
-                        <th className="px-3 py-2 font-medium">Started</th>
-                        <th className="px-3 py-2 font-medium">Finished</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border-soft text-ink-muted">
-                      {data.training_jobs.map((job) => (
-                        <tr key={job.id}>
-                          <td className="px-3 py-2 font-mono">{job.id.slice(0, 8)}</td>
-                          <td className="px-3 py-2">{job.recipe}</td>
-                          <td className="px-3 py-2 font-mono">{job.output_folder}</td>
-                          <td className="px-3 py-2 font-mono">{job.seeds.join(", ")}</td>
-                          <td className="px-3 py-2">
-                            <Badge
-                              tone={
-                                job.status === "completed"
-                                  ? "ok"
-                                  : job.status === "failed"
-                                    ? "danger"
-                                    : "warn"
-                              }
-                            >
-                              {job.status}
-                            </Badge>
-                          </td>
-                          <td className="px-3 py-2">{formatDateTime(job.started_at)}</td>
-                          <td className="px-3 py-2">
-                            {formatDateTime(job.finished_at)}
-                            {job.error && (
-                              <span className="mt-1 block text-[11px] text-danger">
-                                {job.error}
-                              </span>
-                            )}
-                          </td>
+                <div className="space-y-2">
+                  <p className="text-[11px] text-ink-dim">
+                    Jobs are stored in the database, so the list survives a
+                    backend restart. A job left running by a stopped backend is
+                    marked failed on startup.
+                    {hasRunningJob
+                      ? " This page refreshes every 3 s while a job runs."
+                      : ""}
+                  </p>
+                  <div className="overflow-x-auto rounded border border-border-soft">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-navy-900 text-ink-dim">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Job</th>
+                          <th className="px-3 py-2 font-medium">Recipe</th>
+                          <th className="px-3 py-2 font-medium">Run</th>
+                          <th className="px-3 py-2 font-medium">Seed progress</th>
+                          <th className="px-3 py-2 font-medium">Status</th>
+                          <th className="px-3 py-2 font-medium">Last message</th>
+                          <th className="px-3 py-2 font-medium">Started</th>
+                          <th className="px-3 py-2 font-medium">Finished</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-border-soft text-ink-muted">
+                        {data.training_jobs.map((job) => {
+                          const total = job.seeds.length;
+                          const done = Math.min(job.seeds_done, total);
+                          const percent = total > 0 ? (done / total) * 100 : 0;
+                          return (
+                            <tr key={job.id}>
+                              <td className="px-3 py-2 font-mono">{job.id.slice(0, 8)}</td>
+                              <td className="px-3 py-2">{job.recipe}</td>
+                              <td className="px-3 py-2 font-mono">{job.output_folder}</td>
+                              <td className="min-w-40 px-3 py-2">
+                                <div className="h-1.5 w-full overflow-hidden rounded bg-navy-700">
+                                  <div
+                                    className={
+                                      job.status === "failed"
+                                        ? "h-full bg-danger"
+                                        : job.status === "completed"
+                                          ? "h-full bg-ok"
+                                          : "h-full bg-cyan-accent"
+                                    }
+                                    style={{ width: `${percent}%` }}
+                                  />
+                                </div>
+                                <p className="mt-1 font-mono text-[11px]">
+                                  {done} / {total} seeds done
+                                  {job.status === "running" && job.current_seed != null
+                                    ? ` · seed ${job.current_seed}`
+                                    : ""}
+                                </p>
+                                <p className="font-mono text-[10px] text-ink-dim">
+                                  seeds {job.seeds.join(", ")}
+                                </p>
+                              </td>
+                              <td className="px-3 py-2">
+                                <Badge
+                                  tone={
+                                    job.status === "completed"
+                                      ? "ok"
+                                      : job.status === "failed"
+                                        ? "danger"
+                                        : "warn"
+                                  }
+                                >
+                                  {job.status}
+                                </Badge>
+                              </td>
+                              <td className="max-w-72 px-3 py-2 text-[11px]">
+                                <span className="block truncate" title={job.message ?? ""}>
+                                  {job.message ?? "-"}
+                                </span>
+                                {job.error && (
+                                  <span className="mt-1 block text-[11px] text-danger">
+                                    {job.error}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2">{formatDateTime(job.started_at)}</td>
+                              <td className="px-3 py-2">{formatDateTime(job.finished_at)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </div>

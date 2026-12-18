@@ -63,6 +63,7 @@ def test_channels_endpoint_lists_signal_channels(
     names = [c["name"] for c in payload["channels"]]
     assert names == ["Fp1-F7", "Fp2-F8", "C3-P3", "C4-P4"]
     assert payload["channels"][0]["kind"] == "eeg"
+    assert payload["channels"][0]["sampling_frequency"] == 256.0
 
 
 def test_list_and_delete_recording(

@@ -672,9 +672,29 @@ export type TrainingJob = {
   seeds: number[];
   epochs: number | null;
   status: string;
+  seeds_done: number;
+  current_seed: number | null;
+  message: string | null;
   started_at: string;
   finished_at: string | null;
   error: string | null;
+};
+
+export type ModelComparisonMetric = {
+  mean: number;
+  std: number;
+  min: number;
+  max: number;
+  n: number;
+};
+
+export type ModelComparisonGroup = {
+  architecture: string;
+  dataset: string | null;
+  checkpoint_count: number;
+  seeds: number[];
+  checkpoints: string[];
+  metrics: Record<string, ModelComparisonMetric>;
 };
 
 export type TrainingRequest = {
@@ -689,6 +709,7 @@ export type ModelLabResponse = {
   registered_models: ModelRegistryEntry[];
   active_model_id: string | null;
   checkpoints: CheckpointSummary[];
+  comparisons: ModelComparisonGroup[];
   evaluations: EvaluationSummary[];
   training: TrainingRoleStatus;
   training_recipes: TrainingRecipe[];

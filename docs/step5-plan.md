@@ -33,10 +33,11 @@ Model Laboratory pages are planned (Step 7).
   (`models/registry.json`) plus sync with the `models` table. It validates a
   checkpoint folder before registering it and keeps one active model.
 - `backend/app/inference/predictor.py`: EDF-only inference at 256 Hz. It picks
-  the 17 model channels by name (case-insensitive), uses the same filter and
-  2 s / 1 s window band-power features as the export, scores windows with the
-  saved checkpoint, and turns smoothed probabilities into candidate events
-  with the saved event settings.
+  the 17 model channels by name (case-insensitive), uses the same filter,
+  artifact rule, 2 s + 8 s band-power features and per-recording robust
+  normalisation as the export, scores windows with the saved checkpoint and
+  temperature, and turns smoothed probabilities into candidate events with the
+  saved validation-tuned event settings.
 - `backend/app/jobs/queue.py` and `backend/app/jobs/worker.py`: one background
   worker thread started by the API lifespan. Jobs live in the `analyses`
   table with statuses `queued`, `running`, `completed`, `failed`. On restart,
@@ -59,7 +60,7 @@ Model Laboratory pages are planned (Step 7).
     activation, input rejection, queued analysis with candidate events,
     silent-model analysis, named-model choice, and failed-job handling.
 
-## Dataset facts (measured)
+## Dataset facts at first baseline (measured; before the upgrade below)
 
 - Published dataset: 686 EDF records in `RECORDS`; `RECORDS-WITH-SEIZURES`
   lists 141 lines. All 24 summaries parsed with a script give 198 seizures,
@@ -79,7 +80,7 @@ Model Laboratory pages are planned (Step 7).
   - test: 3 patients (`chb01`, `chb02`, `chb17`), 9 records, 7.92 h, 9 seizures,
     27,950 windows.
 
-## Measured model results
+## Measured model results at first baseline
 
 Model: logistic regression on log1p band powers (17 channels x 5 bands = 85
 features), class weights background 0.518 and seizure 14.582, scaler from
@@ -121,10 +122,23 @@ checkpoint, in an isolated temporary database:
 Inference scores every window (no 30 s guard), so this is a pipeline check,
 not a new held-out metric.
 
+## Model quality upgrade (built)
+
+- CHB-MIT windows drop flat channels (std < 0.05 uV) and high-amplitude
+  artifacts (peak-to-peak > 2000 uV). Counts are stored in each case meta.
+- Each window has Welch band powers on the 2 s window and on an 8 s context
+  window centred on the same midpoint. Features are normalised per recording
+  with a robust z-score.
+- Training tunes the event rule (smoothing, gap, minimum duration) and the
+  threshold on validation cases, then fits temperature scaling on validation
+  logits.
+- Logistic regression and XGBoost use the same 170 features per window.
+- 59 verified records from 20 cases are local (98.8 h, 76 seizures, 344,853
+  kept windows). `RECORDS-WITH-SEIZURES` lists 139 seizure records.
+
 ## Planned (not built)
 
-- Reduce false alarms: artifact rejection, per-recording normalisation, a
-  better threshold rule, and a different model or longer context.
-- More patients and records (the dataset has 686 records; 22 are downloaded).
-- Frontend AI Analysis and Model Laboratory pages (Step 7).
-- Uncertainty and channel attribution fields on candidate events (Step 6).
+- Download the remaining CHB-MIT records and repeat the measured study.
+- A raw-window EEGNet model (XGBoost is built; EEGNet is not).
+- Further false-alarm reduction; the model is still a research finding and
+  not a medical device.

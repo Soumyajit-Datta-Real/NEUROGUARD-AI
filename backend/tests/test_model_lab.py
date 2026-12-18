@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from collections.abc import Iterator
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -32,20 +34,35 @@ def lab_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
         laboratory._JOBS.clear()
 
 
-def _write_lab_checkpoint(root: Path, relative: str = "seizure-chbmit/seed-42") -> Path:
+def _write_lab_checkpoint(
+    root: Path,
+    relative: str = "seizure-chbmit/seed-42",
+    *,
+    seed: int = 42,
+    test: dict | None = None,
+    model_desc: str = "logistic regression on window band powers",
+    dataset: str = "chbmit",
+) -> Path:
     folder = root / relative
     _write_checkpoint(folder, threshold=0.05, bias=(0.0, 1.0))
     metrics = json.loads((folder / "metrics.json").read_text(encoding="utf-8"))
+    test_values = test or {
+        "patients": 3,
+        "hours": 7.92,
+        "false_alarms_per_hour": 77.41,
+        "detection_delay_seconds": {"median": -1.0},
+    }
     metrics.update(
         {
-            "model": "logistic regression on window band powers",
+            "model": model_desc,
+            "dataset": dataset,
             "labels": ["background", "seizure"],
             "channels": list(MODEL_CHANNELS),
             "threshold": 0.05,
             "generated_at": "2026-01-02T03:04:05+00:00",
             "config": {
                 "epochs": 200,
-                "seed": 42,
+                "seed": seed,
                 "split_seed": 42,
                 "smooth_windows": 3,
                 "min_event_seconds": 4.0,
@@ -56,19 +73,14 @@ def _write_lab_checkpoint(root: Path, relative: str = "seizure-chbmit/seed-42") 
                 "sensitivity": 0.9,
                 "curve": {"fpr": [0.0, 1.0], "tpr": [0.0, 1.0]},
             },
-            "test": {
-                "patients": 3,
-                "hours": 7.92,
-                "false_alarms_per_hour": 77.41,
-                "detection_delay_seconds": {"median": -1.0},
-            },
+            "test": test_values,
         }
     )
     (folder / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
     (folder / "split.json").write_text(
         json.dumps(
             {
-                "seed": 42,
+                "seed": seed,
                 "cases": {
                     "train": ["chb01"],
                     "validation": ["chb03"],
@@ -100,6 +112,7 @@ def test_empty_lab_catalog(client: TestClient, lab_env: Path) -> None:
     body = response.json()
     assert body["checkpoints"] == []
     assert body["architectures"] == []
+    assert body["comparisons"] == []
     assert body["registered_models"] == []
     assert body["active_model_id"] is None
     assert body["evaluations"] == []
@@ -252,8 +265,11 @@ def test_authorized_training_launches_real_job(
     monkeypatch.setattr(laboratory, "_features_ready", lambda model, dataset: True)
     calls: list[tuple] = []
 
-    def fake_execute(recipe, output_dir, seeds, epochs):
+    def fake_execute(recipe, output_dir, seeds, epochs, progress=None):
         calls.append((recipe["id"], output_dir, seeds, epochs))
+        if progress is not None:
+            for seed in seeds:
+                progress(f"test model dataset seed {seed}: accuracy 0.500")
 
     monkeypatch.setattr(laboratory, "_execute_training", fake_execute)
     headers = {"X-Admin-Token": "secret-token"}
@@ -269,9 +285,13 @@ def test_authorized_training_launches_real_job(
     # The fake job can finish before the response is parsed.
     assert job["status"] in {"running", "completed"}
     assert job["output_folder"] == "runs/lab-run-1"
+    assert job["seeds_done"] in {0, 1, 2}
 
     finished = _wait_job(client, job["id"], "secret-token")
     assert finished["status"] == "completed"
+    assert finished["seeds_done"] == 2
+    assert finished["current_seed"] == 43
+    assert "accuracy 0.500" in finished["message"]
     assert calls == [
         ("seizure-chbmit", (lab_env / "runs" / "lab-run-1"), [42, 43], 5)
     ]
@@ -302,6 +322,153 @@ def test_training_input_validation(
         f"{LAB_API}/training", json=payload, headers={"X-Admin-Token": "secret-token"}
     )
     assert response.status_code == 422, response.text
+
+
+def test_lab_builds_comparison_groups_from_stored_test_metrics(
+    client: TestClient, lab_env: Path
+) -> None:
+    _write_lab_checkpoint(
+        lab_env,
+        "seizure-chbmit/seed-42",
+        seed=42,
+        test={"accuracy": 0.8, "balanced_accuracy": 0.7, "hours": 7.9},
+    )
+    _write_lab_checkpoint(
+        lab_env,
+        "seizure-chbmit/seed-43",
+        seed=43,
+        test={"accuracy": 0.9, "balanced_accuracy": 0.7, "hours": 7.9},
+    )
+    _write_lab_checkpoint(
+        lab_env,
+        "eegnet-eegmat/seed-1",
+        seed=1,
+        model_desc="EEGNet on raw epochs",
+        dataset="eegmat",
+        test={"accuracy": 0.5, "samples": 458},
+    )
+
+    body = client.get(LAB_API).json()
+    groups = body["comparisons"]
+    assert [(group["architecture"], group["dataset"]) for group in groups] == [
+        ("eegnet", "eegmat"),
+        ("logistic_regression_bandpower", "chbmit"),
+    ]
+    seizure = groups[1]
+    assert seizure["checkpoint_count"] == 2
+    assert seizure["seeds"] == [42, 43]
+    assert seizure["checkpoints"] == [
+        "seizure-chbmit/seed-42",
+        "seizure-chbmit/seed-43",
+    ]
+    accuracy = seizure["metrics"]["accuracy"]
+    assert accuracy["mean"] == pytest.approx(0.85)
+    assert accuracy["std"] == pytest.approx(0.070710678)
+    assert accuracy["min"] == pytest.approx(0.8)
+    assert accuracy["max"] == pytest.approx(0.9)
+    assert accuracy["n"] == 2
+    assert seizure["metrics"]["balanced_accuracy"]["std"] == pytest.approx(0.0)
+    # Count fields are not treated as quality metrics.
+    assert "hours" not in seizure["metrics"]
+
+    eegnet = groups[0]
+    assert eegnet["metrics"]["accuracy"] == {
+        "mean": 0.5,
+        "std": 0.0,
+        "min": 0.5,
+        "max": 0.5,
+        "n": 1,
+    }
+    assert "samples" not in eegnet["metrics"]
+
+
+def test_training_job_progress_is_persisted_and_listed(
+    client: TestClient, lab_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.db.models import TrainingRun
+    from app.db.session import session_scope
+
+    monkeypatch.setattr(settings, "admin_token", "secret-token")
+    monkeypatch.setattr(laboratory, "_features_ready", lambda model, dataset: True)
+    release = threading.Event()
+
+    def blocked_execute(recipe, output_dir, seeds, epochs, progress=None):
+        assert progress is not None
+        progress("test model chbmit seed 42: accuracy 0.500")
+        progress("no seed number in this line")
+        assert release.wait(10)
+
+    monkeypatch.setattr(laboratory, "_execute_training", blocked_execute)
+    headers = {"X-Admin-Token": "secret-token"}
+    created = client.post(
+        f"{LAB_API}/training",
+        json={"recipe": "seizure-chbmit", "run_name": "persist-run", "seeds": [42, 43]},
+        headers=headers,
+    )
+    assert created.status_code == 202, created.text
+    job_id = created.json()["id"]
+
+    live = None
+    for _ in range(100):
+        jobs = client.get(LAB_API).json()["training_jobs"]
+        live = next((item for item in jobs if item["id"] == job_id), None)
+        if (
+            live is not None
+            and live["seeds_done"] == 1
+            and "no seed number" in (live["message"] or "")
+        ):
+            break
+        time.sleep(0.05)
+    assert live is not None
+    assert live["status"] == "running"
+    assert live["seeds_done"] == 1
+    assert live["current_seed"] == 42
+    assert "no seed number" in live["message"]
+
+    release.set()
+    finished = _wait_job(client, job_id, "secret-token")
+    assert finished["status"] == "completed"
+    assert finished["seeds_done"] == 2
+    with session_scope() as db:
+        row = db.get(TrainingRun, job_id)
+        assert row is not None
+        assert row.status == "completed"
+        assert row.run_name == "persist-run"
+        assert json.loads(row.seeds) == {"seeds": [42, 43]}
+
+    # The list comes from the database, not from in-process memory.
+    with laboratory._JOBS_LOCK:
+        laboratory._JOBS.clear()
+    jobs = client.get(LAB_API).json()["training_jobs"]
+    assert any(item["id"] == job_id for item in jobs)
+
+
+def test_recover_stale_jobs_marks_running_jobs_failed(
+    client: TestClient, lab_env: Path
+) -> None:
+    from app.db.models import TrainingRun
+    from app.db.session import session_scope
+
+    with session_scope() as db:
+        db.add(
+            TrainingRun(
+                id="stale-job",
+                recipe="seizure-chbmit",
+                run_name="stale-run",
+                output_folder="runs/stale-run",
+                seeds=json.dumps({"seeds": [42]}),
+                status="running",
+                seeds_done=1,
+                started_at=datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc),
+            )
+        )
+    assert laboratory.recover_stale_jobs() == 1
+    jobs = client.get(LAB_API).json()["training_jobs"]
+    stale = next(item for item in jobs if item["id"] == "stale-job")
+    assert stale["status"] == "failed"
+    assert stale["seeds_done"] == 1
+    assert "backend stopped" in stale["error"]
+    assert laboratory.recover_stale_jobs() == 0
 
 
 def test_training_needs_exported_features(

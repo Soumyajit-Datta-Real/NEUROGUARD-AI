@@ -106,17 +106,53 @@ def active_entry() -> dict[str, Any] | None:
     return None
 
 
-def _feature_spec() -> dict[str, Any]:
-    config = SeizureExportConfig()
-    return {
-        "bands": list(BAND_ORDER),
-        "window_seconds": config.window_seconds,
-        "stride_seconds": config.stride_seconds,
-        "sampling_rate": 256.0,
-        "low_cut": config.low_cut,
-        "high_cut": config.high_cut,
-        "notch_freq": config.notch_freq,
+def _feature_spec(checkpoint: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Feature pipeline settings saved with a checkpoint.
+
+    Checkpoints saved before the feature upgrade carry no ``feature_config``.
+    They keep the original 2 s band powers, no per-recording normalisation and
+    no artifact rejection.
+    """
+    defaults = SeizureExportConfig()
+    feature_config = (checkpoint or {}).get("feature_config") or {}
+    window_seconds = float(
+        feature_config.get("window_seconds", defaults.window_seconds)
+    )
+    legacy = not feature_config
+    spec: dict[str, Any] = {
+        "bands": list(feature_config.get("bands") or BAND_ORDER),
+        "window_seconds": window_seconds,
+        "stride_seconds": float(
+            feature_config.get("stride_seconds", defaults.stride_seconds)
+        ),
+        "sampling_rate": float(feature_config.get("sampling_rate", 256.0)),
+        "low_cut": float(feature_config.get("low_cut", defaults.low_cut)),
+        "high_cut": float(feature_config.get("high_cut", defaults.high_cut)),
+        "notch_freq": feature_config.get("notch_freq", defaults.notch_freq),
+        "context_seconds": float(
+            feature_config.get("context_seconds", window_seconds)
+        ),
+        "normalisation": str(feature_config.get("normalisation", "none")),
+        "artifact_flat_std_uv": (
+            0.0
+            if legacy
+            else float(
+                feature_config.get(
+                    "artifact_flat_std_uv", defaults.artifact_flat_std_uv
+                )
+            )
+        ),
+        "artifact_ptp_limit_uv": (
+            None
+            if legacy
+            else float(
+                feature_config.get(
+                    "artifact_ptp_limit_uv", defaults.artifact_ptp_limit_uv
+                )
+            )
+        ),
     }
+    return spec
 
 
 def _event_config(config: dict[str, Any]) -> dict[str, Any]:
@@ -207,16 +243,26 @@ def register_model(
     input_shape = list(checkpoint.get("input_shape", []))
     if labels != list(seizure.LABELS):
         raise RegistryError("Checkpoint labels must be ['background', 'seizure'].")
-    if not channels or input_shape != [len(channels), len(BAND_ORDER)]:
+    feature_config = checkpoint.get("feature_config") or {}
+    window_seconds = float(feature_config.get("window_seconds", 2.0))
+    context_seconds = float(feature_config.get("context_seconds", window_seconds))
+    scales = 2 if context_seconds > window_seconds + 1e-9 else 1
+    per_channel = len(BAND_ORDER) * scales
+    if not channels or input_shape != [len(channels), per_channel]:
         raise RegistryError("Checkpoint feature shape does not match channel x band features.")
     if len({name.strip().upper() for name in channels}) != len(channels):
         raise RegistryError("Checkpoint channel names must be unique.")
-    expected = len(channels) * len(BAND_ORDER)
+    expected = len(channels) * per_channel
     mean = np.asarray(checkpoint.get("feature_mean", []))
     std = np.asarray(checkpoint.get("feature_std", []))
     if mean.shape != (expected,) or std.shape != (expected,):
         raise RegistryError("Checkpoint scaler does not match the feature shape.")
-    if int(getattr(model, "in_features", 0)) != expected:
+    model_type = seizure.checkpoint_model_type(checkpoint)
+    if model_type == "xgboost":
+        model_features = int(getattr(model, "num_features", 0))
+    else:
+        model_features = int(getattr(model, "in_features", 0))
+    if model_features != expected:
         raise RegistryError("Checkpoint weights do not match the feature shape.")
     try:
         threshold = float(checkpoint["threshold"])
@@ -237,9 +283,10 @@ def register_model(
             metrics = loaded
 
     dataset = (str(training_dataset or "").strip() or str(metrics.get("dataset") or "").strip() or "chbmit")[:128]
+    architecture = seizure.checkpoint_architecture(checkpoint)
     entry: dict[str, Any] = {
         "model_name": name,
-        "architecture": ARCHITECTURE,
+        "architecture": architecture,
         "version": clean_version,
         "checkpoint_location": checkpoint_path.relative_to(root).as_posix(),
         "training_dataset": dataset,
@@ -247,7 +294,7 @@ def register_model(
         "channels": channels,
         "threshold": threshold,
         "event_config": _event_config(config),
-        "feature_spec": _feature_spec(),
+        "feature_spec": _feature_spec(checkpoint),
         "evaluation_metadata": _evaluation_metadata(metrics, checkpoint),
         "research_status": "experimental",
         "research_status_rationale": (
