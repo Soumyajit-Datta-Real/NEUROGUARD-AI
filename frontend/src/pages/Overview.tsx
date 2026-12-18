@@ -1,4 +1,15 @@
 import { Link } from "react-router-dom";
+import {
+  Activity,
+  ArrowUpRight,
+  Brain,
+  Cpu,
+  Database,
+  FilePlus2,
+  Server,
+  Waves,
+  type LucideIcon,
+} from "lucide-react";
 
 import { api } from "../lib/api";
 import { useApi } from "../lib/useApi";
@@ -11,21 +22,60 @@ function Tile({
   label,
   value,
   hint,
+  icon: Icon,
 }: {
   label: string;
   value: string;
   hint: string;
+  icon: LucideIcon;
 }) {
   return (
-    <div className="rounded-xl border border-border/80 bg-navy-850/90 px-5 py-4 shadow-[0_10px_30px_rgba(2,8,23,0.12)]">
-      <p className="text-[10px] font-semibold tracking-[0.16em] text-ink-dim uppercase">
-        {label}
-      </p>
-      <p className="mt-2 font-mono text-lg text-ink">{value}</p>
-      <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>
+    <div className="group rounded-2xl border border-border/70 bg-gradient-to-b from-navy-850/95 to-navy-850/75 px-5 py-4 shadow-[0_14px_36px_rgba(2,8,23,0.18)] transition-colors hover:border-cyan-accent/30">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[10px] font-semibold tracking-[0.16em] text-ink-dim uppercase">
+          {label}
+        </p>
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-navy-800/80 text-cyan-accent/80 transition-colors group-hover:text-cyan-accent">
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
+      </div>
+      <p className="mt-2 font-mono text-xl text-ink">{value}</p>
+      <p className="mt-1 text-[11px] leading-5 text-ink-muted">{hint}</p>
     </div>
   );
 }
+
+const QUICK_ACTIONS: {
+  to: string;
+  title: string;
+  description: string;
+  icon: LucideIcon;
+}[] = [
+  {
+    to: "/upload",
+    title: "Upload a recording",
+    description: "Add an EDF, EDF+ or CSV file and check its header.",
+    icon: FilePlus2,
+  },
+  {
+    to: "/workstation",
+    title: "Open EEG Workstation",
+    description: "Inspect traces, filters, events and annotations.",
+    icon: Waves,
+  },
+  {
+    to: "/analysis",
+    title: "Run AI Analysis",
+    description: "Score a stored recording with the active model.",
+    icon: Activity,
+  },
+  {
+    to: "/models",
+    title: "Model Laboratory",
+    description: "Review checkpoints, splits, metrics and registry.",
+    icon: Brain,
+  },
+];
 
 export function Overview() {
   const health = useApi(api.health);
@@ -44,29 +94,30 @@ export function Overview() {
       <PageHeader
         title="Overview"
         description="Platform state of this build. Every value below is read from the running backend or the model registry. There are no sample recordings or example metrics."
-        action={<Badge tone="warn">Release 0.1 &middot; scaffolding</Badge>}
+        action={<Badge tone="info">Research workspace</Badge>}
       />
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Tile
+          icon={Server}
           label="Platform version"
           value={platformVersion}
           hint={health.data ? `${health.data.app} backend` : "reading backend"}
         />
         <Tile
-          label="Model version"
+          icon={Brain}
+          label="Active model"
           value={activeModel?.version ?? "none"}
           hint={
             activeModel
-              ? `${activeModel.architecture} on ${activeModel.training_dataset ?? "unknown dataset"}`
+              ? `${activeModel.model_name} · ${activeModel.architecture}`
               : "No trained checkpoint is registered yet"
           }
         />
         <Tile
+          icon={Database}
           label="Recordings"
-          value={
-            recordings.data ? String(recordings.data.total) : "..."
-          }
+          value={recordings.data ? String(recordings.data.total) : "..."}
           hint={
             recordings.error
               ? "Backend did not return the recording list"
@@ -74,10 +125,37 @@ export function Overview() {
           }
         />
         <Tile
+          icon={Cpu}
           label="Python runtime"
           value={pythonVersion}
           hint={info.data ? info.data.environment : "reading backend"}
         />
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {QUICK_ACTIONS.map(({ to, title, description, icon: Icon }) => (
+          <Link
+            key={to}
+            to={to}
+            className="group flex items-start gap-3 rounded-2xl border border-border/70 bg-navy-850/70 p-4 transition-all hover:-translate-y-0.5 hover:border-cyan-accent/35 hover:bg-navy-800/70"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-accent/10 text-cyan-accent">
+              <Icon className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center justify-between gap-2 text-sm font-medium text-ink">
+                {title}
+                <ArrowUpRight
+                  className="h-3.5 w-3.5 shrink-0 text-ink-dim transition-colors group-hover:text-cyan-accent"
+                  aria-hidden="true"
+                />
+              </span>
+              <span className="mt-1 block text-xs leading-5 text-ink-muted">
+                {description}
+              </span>
+            </span>
+          </Link>
+        ))}
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
@@ -107,9 +185,9 @@ export function Overview() {
                   {health.data.components.length + 1} components checked
                 </span>
               </div>
-              <ul className="divide-y divide-border-soft">
+              <ul className="divide-y divide-border-soft/70">
                 {[health.data.database, ...health.data.components].map((c) => (
-                  <li key={c.name} className="flex items-start gap-3 py-2">
+                  <li key={c.name} className="flex items-start gap-3 py-2.5">
                     <StatusDot
                       state={c.status === "available" ? "ok" : "error"}
                       label=""
@@ -117,7 +195,7 @@ export function Overview() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-4">
                         <span className="font-mono text-xs text-ink">{c.name}</span>
-                        <span className="shrink-0 text-[11px] tracking-wide text-ink-dim uppercase">
+                        <span className="shrink-0 text-[10px] tracking-[0.12em] text-ink-dim uppercase">
                           {c.status === "available" ? "available" : "unavailable"}
                         </span>
                       </div>
@@ -133,33 +211,33 @@ export function Overview() {
         </Card>
 
         <Card title="Dataset and model status">
-          <dl className="space-y-3 text-sm">
+          <dl className="space-y-4 text-sm">
             <div>
-              <dt className="text-[10px] tracking-widest text-ink-dim uppercase">
+              <dt className="text-[10px] tracking-[0.14em] text-ink-dim uppercase">
                 Training dataset
               </dt>
               <dd className="mt-1 text-ink">CHB-MIT Scalp EEG</dd>
-                              <dd className="text-xs text-ink-muted">
-                Local subset prepared with patient-wise splits. See the README
+              <dd className="mt-0.5 text-xs leading-5 text-ink-muted">
+                Local records prepared with patient-wise splits. See the README
                 for measured coverage.
               </dd>
             </div>
             <div>
-              <dt className="text-[10px] tracking-widest text-ink-dim uppercase">
+              <dt className="text-[10px] tracking-[0.14em] text-ink-dim uppercase">
                 Registered models
               </dt>
               <dd className="mt-1 font-mono text-ink">
                 {models.data ? models.data.models.length : "..."}
               </dd>
-              <dd className="max-w-xs text-xs text-ink-muted">
+              <dd className="mt-0.5 max-w-xs text-xs leading-5 text-ink-muted">
                 {models.data?.note ?? "Reading the model registry."}
               </dd>
             </div>
             <div>
-              <dt className="text-[10px] tracking-widest text-ink-dim uppercase">
+              <dt className="text-[10px] tracking-[0.14em] text-ink-dim uppercase">
                 Evaluation results
               </dt>
-              <dd className="mt-1 text-xs text-ink-muted">
+              <dd className="mt-1 text-xs leading-5 text-ink-muted">
                 Real patient-independent evaluation metrics come from stored
                 runs and are shown on the{" "}
                 <Link className="text-cyan-accent hover:underline" to="/analytics">
@@ -173,7 +251,7 @@ export function Overview() {
       </div>
 
       <Card title="Build roadmap for this workspace">
-        <ul className="grid gap-x-8 gap-y-2 text-sm md:grid-cols-2">
+        <ul className="grid gap-x-8 gap-y-1 text-sm md:grid-cols-2">
           {[
             ["Project skeleton, API and design system", "ready"],
             ["EEG upload, checksum storage and EDF parsing", "ready"],
@@ -188,7 +266,7 @@ export function Overview() {
           ].map(([label, state]) => (
             <li
               key={label}
-              className="flex items-center justify-between gap-3 border-b border-border-soft py-1.5 last:border-0"
+              className="flex items-center justify-between gap-3 border-b border-border-soft/60 py-2 last:border-0"
             >
               <span className="text-ink-muted">{label}</span>
               <Badge tone={state === "ready" ? "ok" : "neutral"}>{state}</Badge>

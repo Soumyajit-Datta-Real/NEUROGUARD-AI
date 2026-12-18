@@ -33,6 +33,7 @@ Nothing below is claimed until it runs on real data.
 | 8 | PDF research reports | **done** (ReportLab PDF from a completed analysis, stored and downloadable) |
 | 9 | Full test suite (upload tests exist now) | planned |
 | 10 | Deployment configuration | planned |
+| 11 | Full-corpus seizure model study (673 records, 24 cases, XGBoost retrain) | done |
 
 The interface shows a "module not built yet" notice for every page that has no
 working backend behind it. There are no sample recordings, example metrics or
@@ -532,13 +533,15 @@ before -> after T):
 
 Limits:
 
-- 59 of the 686 CHB-MIT records are downloaded (20 of 24 cases). The
-  `RECORDS-WITH-SEZURES` list has 139 unique seizure records; 80 of those are
-  still not downloaded, and 627 records are not downloaded at all. `chb21` is
-  not downloaded, so the 20 cases are 20 patients.
-- The test set has 4 patients, 20 seizures and 31.884 h (`chb01` 6.646 h,
-  `chb04` 10.655 h, `chb08` 5.000 h, `chb09` 9.583 h). Sensitivity over 20
-  events and threshold tuning over 17 validation events have wide uncertainty.
+- 673 of the 686 CHB-MIT records are downloaded (24 cases; 3 `chb12` records
+  skipped: referential montage, lacking the 17 model channels). The `RECORDS-WITH-SEZURES`
+  list has 139 unique seizure records; 80 of those are still not downloaded, and
+  13 records are not downloaded at all (the 3 skipped chb12 records plus 10 others). 23
+  unique patients (chb01+chb21 share one patient).
+- The test set has 4 patients (5 unique, chb01+chb21 same patient), 20 seizures
+  and 31.884 h (`chb01` 6.646 h, `chb04` 10.655 h, `chb08` 5.000 h, `chb09`
+  9.583 h). Sensitivity over 20 events and threshold tuning over 17 validation events
+  have wide uncertainty.
 - The split is fixed across seeds. Seed spread shows training randomness only,
   not split uncertainty.
 - The model keeps 17 shared channels only. Case-specific montages and other

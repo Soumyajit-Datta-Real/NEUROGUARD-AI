@@ -876,7 +876,7 @@ export function ModelLaboratory() {
                     {authorized && <Badge tone="ok">admin role verified</Badge>}
                   </div>
                 </div>
-                <label className="block min-w-64 flex-1 text-xs text-ink-muted">
+                <label className="block w-full min-w-0 text-xs text-ink-muted sm:min-w-64 sm:flex-1">
                   {data.training.header} (kept only for this browser tab)
                   <input
                     type="password"

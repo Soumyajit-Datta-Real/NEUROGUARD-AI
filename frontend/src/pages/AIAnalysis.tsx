@@ -591,7 +591,7 @@ export function AIAnalysis() {
               </p>
             ) : (
               <div className="flex flex-wrap items-end gap-4">
-                <label className="block min-w-64 text-xs text-ink-muted">
+                <label className="block w-full min-w-0 text-xs text-ink-muted sm:min-w-64 sm:flex-1">
                   Recording
                   <select
                     value={recordingId}
@@ -607,7 +607,7 @@ export function AIAnalysis() {
                     ))}
                   </select>
                 </label>
-                <label className="block min-w-64 text-xs text-ink-muted">
+                <label className="block w-full min-w-0 text-xs text-ink-muted sm:min-w-64 sm:flex-1">
                   Model
                   <select
                     value={modelName}
@@ -639,7 +639,7 @@ export function AIAnalysis() {
                       !experimentalAcknowledged) ||
                     selectedResearchStatus === "unusable"
                   }
-                  className="inline-flex items-center gap-2 rounded bg-cyan-accent/15 px-3 py-1.5 text-sm font-medium text-cyan-accent ring-1 ring-cyan-accent/40 hover:bg-cyan-accent/25 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-cyan-accent/15 px-3 py-2 text-sm font-medium text-cyan-accent ring-1 ring-cyan-accent/40 hover:bg-cyan-accent/25 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
                 >
                   {busy ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

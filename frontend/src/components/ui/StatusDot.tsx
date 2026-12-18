@@ -1,10 +1,10 @@
 type State = "ok" | "warn" | "error" | "idle";
 
-const STYLES: Record<State, { dot: string; glyph: string; label: string }> = {
-  ok: { dot: "bg-ok", glyph: "\u25CF", label: "OK" },
-  warn: { dot: "bg-warn", glyph: "\u25B2", label: "Degraded" },
-  error: { dot: "bg-danger", glyph: "\u2716", label: "Unavailable" },
-  idle: { dot: "bg-ink-dim", glyph: "\u25CB", label: "Unknown" },
+const STYLES: Record<State, { dot: string; ring: string; label: string }> = {
+  ok: { dot: "bg-ok", ring: "ring-ok/20", label: "OK" },
+  warn: { dot: "bg-warn", ring: "ring-warn/20", label: "Degraded" },
+  error: { dot: "bg-danger", ring: "ring-danger/20", label: "Unavailable" },
+  idle: { dot: "bg-ink-dim", ring: "ring-ink-dim/20", label: "Unknown" },
 };
 
 /**
@@ -20,12 +20,15 @@ export function StatusDot({
 }) {
   const style = STYLES[state];
   return (
-    <span className="inline-flex items-center gap-2 text-xs text-ink-muted">
+    <span
+      role="status"
+      className="inline-flex items-center gap-2 text-xs text-ink-muted"
+    >
       <span
         aria-hidden="true"
-        className={`h-2 w-2 rounded-full ${style.dot}`}
+        className={`h-2 w-2 rounded-full ring-4 ${style.dot} ${style.ring}`}
       />
-      <span>{label ?? style.label}</span>
+      {label !== "" && <span>{label ?? style.label}</span>}
     </span>
   );
 }

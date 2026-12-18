@@ -93,7 +93,7 @@ export function Reports() {
         {completed.length > 0 && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-end gap-4">
-              <label className="block min-w-72 flex-1 text-xs text-ink-muted">
+              <label className="block w-full min-w-0 text-xs text-ink-muted sm:min-w-72 sm:flex-1">
                 Completed analysis
                 <select
                   value={analysisId}

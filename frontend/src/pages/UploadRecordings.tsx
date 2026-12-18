@@ -331,7 +331,7 @@ export function UploadRecordings() {
           )}
 
           {channels && (
-            <div className="mt-4 overflow-hidden rounded border border-border-soft">
+            <div className="mt-4 overflow-x-auto rounded border border-border-soft">
               <table className="w-full text-left text-xs">
                 <thead className="bg-navy-900 text-ink-dim">
                   <tr>
@@ -378,6 +378,7 @@ export function UploadRecordings() {
           </p>
         )}
         {list.data && list.data.recordings.length > 0 && (
+          <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-border-soft bg-navy-900 text-ink-dim">
               <tr>
@@ -429,6 +430,7 @@ export function UploadRecordings() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Card>
     </div>

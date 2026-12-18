@@ -4,24 +4,24 @@
   --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
 
-  --color-navy-950: #07111f;
-  --color-navy-900: #0b1728;
-  --color-navy-850: #101e32;
-  --color-navy-800: #152740;
-  --color-navy-700: #1b3555;
-  --color-border: #294260;
-  --color-border-soft: #203752;
+  --color-navy-950: #060d18;
+  --color-navy-900: #0a1524;
+  --color-navy-850: #0f1c2f;
+  --color-navy-800: #14253c;
+  --color-navy-700: #1c3554;
+  --color-border: #27425f;
+  --color-border-soft: #1c334d;
 
-  --color-ink: #edf4fc;
-  --color-ink-muted: #b1bfd1;
-  --color-ink-dim: #8295ad;
+  --color-ink: #f2f7fd;
+  --color-ink-muted: #b6c5d8;
+  --color-ink-dim: #7f94ae;
 
-  --color-cyan-accent: #42c8ed;
-  --color-blue-accent: #4d83df;
-  --color-teal-accent: #36bcd1;
-  --color-warn: #f5b544;
-  --color-danger: #f87171;
-  --color-ok: #34d399;
+  --color-cyan-accent: #4fd1f0;
+  --color-blue-accent: #5b8def;
+  --color-teal-accent: #3cc9d4;
+  --color-warn: #f6b84a;
+  --color-danger: #fb7b7b;
+  --color-ok: #3ddc97;
 }
 
 @layer base {
@@ -31,16 +31,24 @@
     height: 100%;
   }
 
+  html {
+    color-scheme: dark;
+  }
+
   body {
     background-color: var(--color-navy-950);
     color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     font-size: 14px;
     background-image:
-      radial-gradient(circle at 82% 0%, rgba(77, 131, 223, 0.09), transparent 28rem),
-      linear-gradient(rgba(255, 255, 255, 0.012) 1px, transparent 1px);
-    background-size: auto, 100% 32px;
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(79, 209, 240, 0.1), transparent 60%),
+      radial-gradient(circle at 90% 10%, rgba(91, 141, 239, 0.12), transparent 32rem),
+      linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.012) 1px, transparent 1px);
+    background-size: auto, auto, 100% 36px, 36px 100%;
+    background-attachment: fixed;
   }
 
   ::selection {
@@ -57,10 +65,69 @@
     height: 10px;
   }
   ::-webkit-scrollbar-track {
-    background: var(--color-navy-950);
+    background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #22314d;
+    background: #263d59;
+    border: 2px solid transparent;
     border-radius: 9999px;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #36557a;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+}
+
+/* Consistent control and table polish across every page. */
+button,
+[role="button"] {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  border-radius: 0.5rem;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+select:focus,
+textarea:focus {
+  border-color: color-mix(in oklab, var(--color-cyan-accent) 65%, var(--color-border));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-cyan-accent) 16%, transparent);
+  outline: none;
+}
+
+select option {
+  background-color: var(--color-navy-900);
+  color: var(--color-ink);
+}
+
+tbody tr {
+  transition: background-color 150ms ease;
+}
+
+tbody tr:hover {
+  background-color: color-mix(in oklab, var(--color-navy-700) 35%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

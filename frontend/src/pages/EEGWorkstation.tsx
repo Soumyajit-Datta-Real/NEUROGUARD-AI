@@ -884,7 +884,7 @@ export function EEGWorkstation() {
         )}
         {recordings.length > 0 && (
           <div className="flex flex-wrap items-end gap-4">
-            <label className="block min-w-64 text-xs text-ink-muted">
+            <label className="block w-full min-w-0 text-xs text-ink-muted sm:min-w-64 sm:flex-1">
               Stored recording
               <select
                 value={selectedId}

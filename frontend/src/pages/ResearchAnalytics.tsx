@@ -259,7 +259,7 @@ export function ResearchAnalytics() {
         <>
           <Card title="Evaluation" subtitle="Choose a stored run to inspect. The selector shows the model, seed, partition and time of the run.">
             <div className="flex flex-wrap items-end gap-4">
-              <label className="block min-w-72 flex-1 text-xs text-ink-muted">
+              <label className="block w-full min-w-0 text-xs text-ink-muted sm:min-w-72 sm:flex-1">
                 Stored evaluation
                 <select
                   value={currentId}
