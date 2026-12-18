@@ -1,0 +1,12 @@
+# The web app lives in frontend/ and is a Vite + React single-page app.
+[build]
+  base = "frontend"
+  command = "npm ci --include=dev && npm run build"
+  publish = "dist"
+
+# Client-side routing: serve index.html for any path that isn't a real file,
+# so deep links like /upload or /workstation load the app instead of a 404.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
