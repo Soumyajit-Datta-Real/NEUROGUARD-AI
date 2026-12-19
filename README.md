@@ -1122,4 +1122,4 @@ time and RAM.
 NEUROGUARD AI is an experimental research and educational platform. Its outputs
 are AI-generated research findings and are not medical diagnoses. They must not
 be used independently for clinical decision-making. EEG interpretation requires
-qualified medical expertise..
+qualified medical expertise.
