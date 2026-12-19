@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -10,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app import __version__
 from app.api.v1 import api_router
-from app.core.config import settings
+from app.core.config import BACKEND_ROOT, settings
 from app.core.logging import configure_logging, get_logger
 from app.db.session import init_db
 from app.inference import laboratory
@@ -19,10 +20,23 @@ from app.jobs.queue import job_queue
 log = get_logger(__name__)
 
 
+def seed_models() -> None:
+    """Copy the bundled checkpoints to the model folder when it is empty."""
+    source = BACKEND_ROOT / "models"
+    target = settings.resolve(settings.model_dir)
+    if target == source or (target / "registry.json").is_file():
+        return
+    if (source / "registry.json").is_file():
+        shutil.copytree(source, target, dirs_exist_ok=True)
+        log.info("Seeded model folder %s from bundled checkpoints", target)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     configure_logging()
     settings.ensure_directories()
+    if settings.is_production:
+        seed_models()
     init_db()
     laboratory.recover_stale_jobs()
     job_queue.start()

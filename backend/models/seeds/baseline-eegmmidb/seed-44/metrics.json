@@ -1,0 +1,224 @@
+{
+  "dataset": "eegmmidb",
+  "generated_at": "2026-12-15T05:38:52.422826+00:00",
+  "model": "logistic regression",
+  "labels": [
+    "both_feet",
+    "both_fists",
+    "left_fist",
+    "right_fist"
+  ],
+  "config": {
+    "epochs": 300,
+    "learning_rate": 0.01,
+    "weight_decay": 0.001,
+    "batch_size": 64,
+    "patience": 60,
+    "seed": 44,
+    "log_power": true
+  },
+  "feature_shape": [
+    64,
+    5
+  ],
+  "train_samples": 531,
+  "epochs_run": 73,
+  "best_epoch": 13,
+  "split": {
+    "seed": 42,
+    "fractions": [
+      0.8,
+      0.1,
+      0.1
+    ],
+    "counts": {
+      "train": 23,
+      "validation": 3,
+      "test": 3
+    },
+    "train": [
+      "S002",
+      "S003",
+      "S005",
+      "S006",
+      "S007",
+      "S010",
+      "S011",
+      "S012",
+      "S013",
+      "S014",
+      "S015",
+      "S016",
+      "S017",
+      "S018",
+      "S019",
+      "S020",
+      "S023",
+      "S024",
+      "S026",
+      "S027",
+      "S028",
+      "S029",
+      "S030"
+    ],
+    "validation": [
+      "S008",
+      "S009",
+      "S025"
+    ],
+    "test": [
+      "S001",
+      "S004",
+      "S021"
+    ]
+  },
+  "class_weights": {
+    "both_feet": 0.990672,
+    "both_fists": 1.037109,
+    "left_fist": 0.968978,
+    "right_fist": 1.005682
+  },
+  "validation": {
+    "samples": 62,
+    "accuracy": 0.4032258064516129,
+    "balanced_accuracy": 0.4027777777777778,
+    "macro_f1": 0.33895622895622896,
+    "weighted_f1": 0.34594330400782014,
+    "per_class": {
+      "both_feet": {
+        "precision": 0.3142857142857143,
+        "recall": 0.7333333333333333,
+        "f1": 0.44,
+        "support": 15
+      },
+      "both_fists": {
+        "precision": 0.5,
+        "recall": 0.6,
+        "f1": 0.5454545454545454,
+        "support": 15
+      },
+      "left_fist": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 14
+      },
+      "right_fist": {
+        "precision": 0.5555555555555556,
+        "recall": 0.2777777777777778,
+        "f1": 0.3703703703703704,
+        "support": 18
+      }
+    },
+    "labels": [
+      "both_feet",
+      "both_fists",
+      "left_fist",
+      "right_fist"
+    ],
+    "confusion_matrix": [
+      [
+        11,
+        4,
+        0,
+        0
+      ],
+      [
+        6,
+        9,
+        0,
+        0
+      ],
+      [
+        7,
+        3,
+        0,
+        4
+      ],
+      [
+        11,
+        2,
+        0,
+        5
+      ]
+    ],
+    "accuracy_ci95": [
+      0.27419354838709675,
+      0.5161290322580645
+    ],
+    "auc_macro_ovr": 0.6981366668201775,
+    "partition": "validation"
+  },
+  "test": {
+    "samples": 54,
+    "accuracy": 0.2037037037037037,
+    "balanced_accuracy": 0.20465686274509803,
+    "macro_f1": 0.1709462842429011,
+    "weighted_f1": 0.17584711526489655,
+    "per_class": {
+      "both_feet": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 13
+      },
+      "both_fists": {
+        "precision": 0.2,
+        "recall": 0.16666666666666666,
+        "f1": 0.1818181818181818,
+        "support": 12
+      },
+      "left_fist": {
+        "precision": 0.2857142857142857,
+        "recall": 0.23529411764705882,
+        "f1": 0.2580645161290323,
+        "support": 17
+      },
+      "right_fist": {
+        "precision": 0.1724137931034483,
+        "recall": 0.4166666666666667,
+        "f1": 0.2439024390243903,
+        "support": 12
+      }
+    },
+    "labels": [
+      "both_feet",
+      "both_fists",
+      "left_fist",
+      "right_fist"
+    ],
+    "confusion_matrix": [
+      [
+        0,
+        1,
+        3,
+        9
+      ],
+      [
+        0,
+        2,
+        3,
+        7
+      ],
+      [
+        1,
+        4,
+        4,
+        8
+      ],
+      [
+        0,
+        3,
+        4,
+        5
+      ]
+    ],
+    "accuracy_ci95": [
+      0.09259259259259259,
+      0.3148148148148148
+    ],
+    "auc_macro_ovr": 0.6010717462026645,
+    "partition": "test"
+  },
+  "note": "Test metrics come from held-out subjects only. This is a baseline, not a clinical result."
+}

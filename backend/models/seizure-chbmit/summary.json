@@ -1,0 +1,228 @@
+{
+  "dataset": "chbmit",
+  "model": "logistic regression on window band powers",
+  "features": "data\\features\\chbmit",
+  "cases": [
+    "chb01",
+    "chb02",
+    "chb03",
+    "chb08",
+    "chb11",
+    "chb12",
+    "chb13",
+    "chb14",
+    "chb15",
+    "chb16",
+    "chb17",
+    "chb18",
+    "chb19",
+    "chb20"
+  ],
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "split_seed": 42,
+  "fractions": [
+    0.6,
+    0.2,
+    0.2
+  ],
+  "test_sensitivity": {
+    "mean": 1.0,
+    "std": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "values": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "test_false_alarms_per_hour": {
+    "mean": 78.42009260558439,
+    "std": 1.74979175171824,
+    "min": 77.40984986670408,
+    "max": 80.44057808334502,
+    "values": [
+      77.40984986670408,
+      80.44057808334502,
+      77.40984986670408
+    ]
+  },
+  "test_window_balanced_accuracy": {
+    "mean": 0.658915425572284,
+    "std": 0.0188723088243591,
+    "min": 0.6411735980713478,
+    "max": 0.6787446561669235,
+    "values": [
+      0.6787446561669235,
+      0.6568280224785809,
+      0.6411735980713478
+    ]
+  },
+  "test_window_accuracy": {
+    "mean": 0.36394752534287417,
+    "std": 0.015043917936835929,
+    "min": 0.34729874776386405,
+    "max": 0.37656529516994636,
+    "values": [
+      0.37656529516994636,
+      0.34729874776386405,
+      0.36797853309481215
+    ]
+  },
+  "test_detection_delay_median_seconds": {
+    "mean": -1.0,
+    "std": 0.0,
+    "min": -1.0,
+    "max": -1.0,
+    "values": [
+      -1.0,
+      -1.0,
+      -1.0
+    ]
+  },
+  "runs": [
+    {
+      "seed": 42,
+      "threshold": 0.05,
+      "test_sensitivity": 1.0,
+      "test_detected": 9,
+      "test_seizures": 9,
+      "test_false_alarms": 613,
+      "test_false_alarms_per_hour": 77.40984986670408,
+      "test_detection_delay_median_seconds": -1.0,
+      "test_window_balanced_accuracy": 0.6787446561669235,
+      "test_window_accuracy": 0.37656529516994636,
+      "best_epoch": 39,
+      "epochs_run": 69,
+      "per_patient": {
+        "chb01": {
+          "records": 3,
+          "hours": 2.6458,
+          "seizures": 3,
+          "detected": 3,
+          "sensitivity": 1.0,
+          "predicted_events": 127,
+          "false_alarms": 124,
+          "false_alarms_per_hour": 46.86614173228346
+        },
+        "chb02": {
+          "records": 3,
+          "hours": 2.2664,
+          "seizures": 3,
+          "detected": 3,
+          "sensitivity": 1.0,
+          "predicted_events": 154,
+          "false_alarms": 151,
+          "false_alarms_per_hour": 66.62581198676308
+        },
+        "chb17": {
+          "records": 3,
+          "hours": 3.0067,
+          "seizures": 3,
+          "detected": 3,
+          "sensitivity": 1.0,
+          "predicted_events": 341,
+          "false_alarms": 338,
+          "false_alarms_per_hour": 112.41685144124168
+        }
+      }
+    },
+    {
+      "seed": 43,
+      "threshold": 0.05,
+      "test_sensitivity": 1.0,
+      "test_detected": 9,
+      "test_seizures": 9,
+      "test_false_alarms": 637,
+      "test_false_alarms_per_hour": 80.44057808334502,
+      "test_detection_delay_median_seconds": -1.0,
+      "test_window_balanced_accuracy": 0.6568280224785809,
+      "test_window_accuracy": 0.34729874776386405,
+      "best_epoch": 33,
+      "epochs_run": 63,
+      "per_patient": {
+        "chb01": {
+          "records": 3,
+          "hours": 2.6458,
+          "seizures": 3,
+          "detected": 3,
+          "sensitivity": 1.0,
+          "predicted_events": 152,
+          "false_alarms": 149,
+          "false_alarms_per_hour": 56.31496062992126
+        },
+        "chb02": {
+          "records": 3,
+          "hours": 2.2664,
+          "seizures": 3,
+          "detected": 3,
+          "sensitivity": 1.0,
+          "predicted_events": 142,
+          "false_alarms": 139,
+          "false_alarms_per_hour": 61.33104547125873
+        },
+        "chb17": {
+          "records": 3,
+          "hours": 3.0067,
+          "seizures": 3,
+          "detected": 3,
+          "sensitivity": 1.0,
+          "predicted_events": 352,
+          "false_alarms": 349,
+          "false_alarms_per_hour": 116.07538802660753
+        }
+      }
+    },
+    {
+      "seed": 44,
+      "threshold": 0.05,
+      "test_sensitivity": 1.0,
+      "test_detected": 9,
+      "test_seizures": 9,
+      "test_false_alarms": 613,
+      "test_false_alarms_per_hour": 77.40984986670408,
+      "test_detection_delay_median_seconds": -1.0,
+      "test_window_balanced_accuracy": 0.6411735980713478,
+      "test_window_accuracy": 0.36797853309481215,
+      "best_epoch": 21,
+      "epochs_run": 51,
+      "per_patient": {
+        "chb01": {
+          "records": 3,
+          "hours": 2.6458,
+          "seizures": 3,
+          "detected": 3,
+          "sensitivity": 1.0,
+          "predicted_events": 122,
+          "false_alarms": 119,
+          "false_alarms_per_hour": 44.976377952755904
+        },
+        "chb02": {
+          "records": 3,
+          "hours": 2.2664,
+          "seizures": 3,
+          "detected": 3,
+          "sensitivity": 1.0,
+          "predicted_events": 146,
+          "false_alarms": 143,
+          "false_alarms_per_hour": 63.095967643093516
+        },
+        "chb17": {
+          "records": 3,
+          "hours": 3.0067,
+          "seizures": 3,
+          "detected": 3,
+          "sensitivity": 1.0,
+          "predicted_events": 354,
+          "false_alarms": 351,
+          "false_alarms_per_hour": 116.74057649667405
+        }
+      }
+    }
+  ],
+  "note": "Standard deviation is the sample standard deviation over seeds (ddof=1). The patient split is fixed across seeds. Test metrics come from held-out patients only."
+}

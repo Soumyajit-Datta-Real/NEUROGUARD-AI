@@ -1,0 +1,84 @@
+{
+  "model": "baseline",
+  "dataset": "eegmmidb",
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "epochs_budget": 300,
+  "test_accuracy": {
+    "mean": 0.25308641975308643,
+    "std": 0.10199204717196485,
+    "min": 0.18518518518518517,
+    "max": 0.37037037037037035,
+    "values": [
+      0.37037037037037035,
+      0.18518518518518517,
+      0.2037037037037037
+    ]
+  },
+  "test_balanced_accuracy": {
+    "mean": 0.2538964303670186,
+    "std": 0.09424001895750678,
+    "min": 0.19447586726998492,
+    "max": 0.36255656108597284,
+    "values": [
+      0.36255656108597284,
+      0.19447586726998492,
+      0.20465686274509803
+    ]
+  },
+  "test_macro_f1": {
+    "mean": 0.23248248729383766,
+    "std": 0.11595249151535338,
+    "min": 0.1602702408194399,
+    "max": 0.36623093681917207,
+    "values": [
+      0.36623093681917207,
+      0.1602702408194399,
+      0.1709462842429011
+    ]
+  },
+  "test_auc_macro_ovr": {
+    "mean": 0.5899925877956724,
+    "std": 0.027346110104725915,
+    "min": 0.5588454135351553,
+    "max": 0.6100606036491977,
+    "values": [
+      0.6100606036491977,
+      0.5588454135351553,
+      0.6010717462026645
+    ]
+  },
+  "runs": [
+    {
+      "seed": 42,
+      "test_accuracy": 0.37037037037037035,
+      "test_balanced_accuracy": 0.36255656108597284,
+      "test_macro_f1": 0.36623093681917207,
+      "test_auc_macro_ovr": 0.6100606036491977,
+      "best_epoch": 17,
+      "epochs_run": 77
+    },
+    {
+      "seed": 43,
+      "test_accuracy": 0.18518518518518517,
+      "test_balanced_accuracy": 0.19447586726998492,
+      "test_macro_f1": 0.1602702408194399,
+      "test_auc_macro_ovr": 0.5588454135351553,
+      "best_epoch": 6,
+      "epochs_run": 66
+    },
+    {
+      "seed": 44,
+      "test_accuracy": 0.2037037037037037,
+      "test_balanced_accuracy": 0.20465686274509803,
+      "test_macro_f1": 0.1709462842429011,
+      "test_auc_macro_ovr": 0.6010717462026645,
+      "best_epoch": 13,
+      "epochs_run": 73
+    }
+  ],
+  "note": "Standard deviation is the sample standard deviation over seeds (ddof=1). Test metrics come from held-out subjects only."
+}

@@ -1,0 +1,167 @@
+{
+  "dataset": "eegmat",
+  "generated_at": "2026-12-15T05:38:35.962277+00:00",
+  "model": "logistic regression",
+  "labels": [
+    "rest",
+    "task"
+  ],
+  "config": {
+    "epochs": 300,
+    "learning_rate": 0.01,
+    "weight_decay": 0.001,
+    "batch_size": 64,
+    "patience": 60,
+    "seed": 44,
+    "log_power": true
+  },
+  "feature_shape": [
+    19,
+    5
+  ],
+  "train_samples": 4499,
+  "epochs_run": 64,
+  "best_epoch": 4,
+  "split": {
+    "seed": 42,
+    "fractions": [
+      0.8,
+      0.1,
+      0.1
+    ],
+    "counts": {
+      "train": 29,
+      "validation": 4,
+      "test": 3
+    },
+    "train": [
+      "Subject00",
+      "Subject02",
+      "Subject03",
+      "Subject05",
+      "Subject06",
+      "Subject08",
+      "Subject09",
+      "Subject10",
+      "Subject11",
+      "Subject12",
+      "Subject13",
+      "Subject16",
+      "Subject18",
+      "Subject19",
+      "Subject20",
+      "Subject21",
+      "Subject22",
+      "Subject24",
+      "Subject25",
+      "Subject26",
+      "Subject27",
+      "Subject28",
+      "Subject29",
+      "Subject30",
+      "Subject31",
+      "Subject32",
+      "Subject33",
+      "Subject34",
+      "Subject35"
+    ],
+    "validation": [
+      "Subject04",
+      "Subject14",
+      "Subject15",
+      "Subject23"
+    ],
+    "test": [
+      "Subject01",
+      "Subject07",
+      "Subject17"
+    ]
+  },
+  "class_weights": {
+    "rest": 0.670492,
+    "task": 1.966346
+  },
+  "validation": {
+    "samples": 579,
+    "accuracy": 0.6580310880829016,
+    "balanced_accuracy": 0.6465316234334013,
+    "macro_f1": 0.6090186074429773,
+    "weighted_f1": 0.6800269330530141,
+    "per_class": {
+      "rest": {
+        "precision": 0.846820809248555,
+        "recall": 0.6689497716894978,
+        "f1": 0.7474489795918369,
+        "support": 438
+      },
+      "task": {
+        "precision": 0.3776824034334764,
+        "recall": 0.624113475177305,
+        "f1": 0.47058823529411764,
+        "support": 141
+      }
+    },
+    "labels": [
+      "rest",
+      "task"
+    ],
+    "confusion_matrix": [
+      [
+        293,
+        145
+      ],
+      [
+        53,
+        88
+      ]
+    ],
+    "accuracy_ci95": [
+      0.6200345423143351,
+      0.696027633851468
+    ],
+    "auc_macro_ovr": 0.6373587227565659,
+    "partition": "validation"
+  },
+  "test": {
+    "samples": 458,
+    "accuracy": 0.8253275109170306,
+    "balanced_accuracy": 0.8243203663764411,
+    "macro_f1": 0.7831439393939393,
+    "weighted_f1": 0.8340983525208415,
+    "per_class": {
+      "rest": {
+        "precision": 0.9385113268608414,
+        "recall": 0.8262108262108262,
+        "f1": 0.8787878787878787,
+        "support": 351
+      },
+      "task": {
+        "precision": 0.5906040268456376,
+        "recall": 0.822429906542056,
+        "f1": 0.6875,
+        "support": 107
+      }
+    },
+    "labels": [
+      "rest",
+      "task"
+    ],
+    "confusion_matrix": [
+      [
+        290,
+        61
+      ],
+      [
+        19,
+        88
+      ]
+    ],
+    "accuracy_ci95": [
+      0.7882096069868996,
+      0.8559497816593886
+    ],
+    "auc_macro_ovr": 0.9194025081875549,
+    "partition": "test"
+  },
+  "note": "Test metrics come from held-out subjects only. This is a baseline, not a clinical result."
+}

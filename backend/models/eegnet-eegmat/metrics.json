@@ -1,0 +1,172 @@
+{
+  "dataset": "eegmat",
+  "generated_at": "2026-12-15T05:33:18.321844+00:00",
+  "model": "EEGNet",
+  "labels": [
+    "rest",
+    "task"
+  ],
+  "config": {
+    "epochs": 30,
+    "batch_size": 32,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0001,
+    "patience": 12,
+    "seed": 42,
+    "target_rate": 128.0,
+    "f1": 8,
+    "depth": 2,
+    "kernel_length": 64,
+    "dropout": 0.25
+  },
+  "input_shape": [
+    19,
+    384
+  ],
+  "sampling_rate": 500.0,
+  "train_samples": 4499,
+  "epochs_run": 23,
+  "best_epoch": 11,
+  "split": {
+    "seed": 42,
+    "fractions": [
+      0.8,
+      0.1,
+      0.1
+    ],
+    "counts": {
+      "train": 29,
+      "validation": 4,
+      "test": 3
+    },
+    "train": [
+      "Subject00",
+      "Subject02",
+      "Subject03",
+      "Subject05",
+      "Subject06",
+      "Subject08",
+      "Subject09",
+      "Subject10",
+      "Subject11",
+      "Subject12",
+      "Subject13",
+      "Subject16",
+      "Subject18",
+      "Subject19",
+      "Subject20",
+      "Subject21",
+      "Subject22",
+      "Subject24",
+      "Subject25",
+      "Subject26",
+      "Subject27",
+      "Subject28",
+      "Subject29",
+      "Subject30",
+      "Subject31",
+      "Subject32",
+      "Subject33",
+      "Subject34",
+      "Subject35"
+    ],
+    "validation": [
+      "Subject04",
+      "Subject14",
+      "Subject15",
+      "Subject23"
+    ],
+    "test": [
+      "Subject01",
+      "Subject07",
+      "Subject17"
+    ]
+  },
+  "class_weights": {
+    "rest": 0.670492,
+    "task": 1.966346
+  },
+  "validation": {
+    "samples": 579,
+    "accuracy": 0.7132987910189983,
+    "balanced_accuracy": 0.7503886136209075,
+    "macro_f1": 0.6822467601163713,
+    "weighted_f1": 0.7331995401057647,
+    "per_class": {
+      "rest": {
+        "precision": 0.922360248447205,
+        "recall": 0.678082191780822,
+        "f1": 0.781578947368421,
+        "support": 438
+      },
+      "task": {
+        "precision": 0.45136186770428016,
+        "recall": 0.8226950354609929,
+        "f1": 0.5829145728643216,
+        "support": 141
+      }
+    },
+    "labels": [
+      "rest",
+      "task"
+    ],
+    "confusion_matrix": [
+      [
+        297,
+        141
+      ],
+      [
+        25,
+        116
+      ]
+    ],
+    "accuracy_ci95": [
+      0.6753022452504318,
+      0.7496113989637305
+    ],
+    "auc_macro_ovr": 0.7964960005181515,
+    "partition": "validation"
+  },
+  "test": {
+    "samples": 458,
+    "accuracy": 0.7729257641921398,
+    "balanced_accuracy": 0.7673935617860852,
+    "macro_f1": 0.7245112781954888,
+    "weighted_f1": 0.7860380208162328,
+    "per_class": {
+      "rest": {
+        "precision": 0.9130434782608695,
+        "recall": 0.7777777777777778,
+        "f1": 0.84,
+        "support": 351
+      },
+      "task": {
+        "precision": 0.5094339622641509,
+        "recall": 0.7570093457943925,
+        "f1": 0.6090225563909776,
+        "support": 107
+      }
+    },
+    "labels": [
+      "rest",
+      "task"
+    ],
+    "confusion_matrix": [
+      [
+        273,
+        78
+      ],
+      [
+        26,
+        81
+      ]
+    ],
+    "accuracy_ci95": [
+      0.7358078602620087,
+      0.8122270742358079
+    ],
+    "auc_macro_ovr": 0.8452219293340789,
+    "partition": "test"
+  },
+  "note": "Test metrics come from held-out subjects only. This is a research model, not a clinical result."
+}

@@ -18,9 +18,12 @@ models/*.joblib
 models/*.json
 !models/.gitkeep
 
-# Trained baseline runs (checkpoints, metrics, splits)
-backend/models/*
-!backend/models/.gitkeep
+# Committed small checkpoints and registry seed Render's first deploy.
+# Large training outputs stay out of Git.
+backend/models/**/*.pt
+!backend/models/**/model.pt
+backend/models/**/*.pth
+backend/models/**/*.joblib
 
 # Reports
 reports/*.pdf

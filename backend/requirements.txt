@@ -12,6 +12,8 @@ python-multipart>=0.0.9
 # control policies block. Stay on 2.0.x, where the pure-Python fallback works.
 sqlalchemy>=2.0.30,<2.1
 alembic>=1.13
+# PostgreSQL driver for Render Postgres and other server databases.
+psycopg[binary]>=3.1
 
 # Signal processing and EEG
 numpy>=2.0

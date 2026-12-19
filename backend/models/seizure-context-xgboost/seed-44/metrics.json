@@ -1,0 +1,3589 @@
+{
+  "dataset": "chbmit",
+  "generated_at": "2026-12-18T10:04:56.163360+00:00",
+  "model": "xgboost on window band powers",
+  "architecture": "xgboost_context_bandpower",
+  "model_type": "xgboost",
+  "labels": [
+    "background",
+    "seizure"
+  ],
+  "channels": [
+    "FP1-F7",
+    "F7-T7",
+    "T7-P7",
+    "P7-O1",
+    "FP1-F3",
+    "F3-C3",
+    "C3-P3",
+    "P3-O1",
+    "FP2-F4",
+    "F4-C4",
+    "C4-P4",
+    "P4-O2",
+    "FP2-F8",
+    "F8-T8",
+    "P8-O2",
+    "FZ-CZ",
+    "CZ-PZ"
+  ],
+  "feature_config": {
+    "window_seconds": 2.0,
+    "stride_seconds": 1.0,
+    "guard_seconds": 30.0,
+    "low_cut": 0.5,
+    "high_cut": 45.0,
+    "notch_freq": 60.0,
+    "context_seconds": 8.0,
+    "normalisation": "per_recording_robust_z",
+    "artifact_flat_std_uv": 0.05,
+    "artifact_ptp_limit_uv": 2000.0,
+    "sampling_rate": 256.0,
+    "bands": [
+      "delta",
+      "theta",
+      "alpha",
+      "beta",
+      "gamma"
+    ]
+  },
+  "config": {
+    "epochs": 200,
+    "learning_rate": 0.01,
+    "weight_decay": 0.001,
+    "batch_size": 256,
+    "patience": 30,
+    "seed": 44,
+    "split_seed": 42,
+    "fractions": [
+      0.6,
+      0.2,
+      0.2
+    ],
+    "smooth_windows": 5,
+    "min_event_seconds": 8.0,
+    "merge_gap_seconds": 3.0,
+    "model": "xgboost",
+    "class_weighting": "balanced",
+    "temperature_scaling": true,
+    "tune_event_rule": true,
+    "xgb_max_depth": 4,
+    "xgb_eta": 0.05,
+    "xgb_subsample": 0.8,
+    "xgb_colsample": 0.8,
+    "xgb_min_child_weight": 2.0,
+    "xgb_reg_lambda": 1.0,
+    "num_threads": 8
+  },
+  "event_config": {
+    "smooth_windows": 5,
+    "min_event_seconds": 8.0,
+    "merge_gap_seconds": 3.0
+  },
+  "temperature": 0.589171,
+  "threshold": 0.95,
+  "threshold_rule": "chosen on validation patients to maximise event F1 together with the event rule (smoothing width, merge gap, minimum event duration); ties go to fewer false alarms, then the threshold closest to 0.5",
+  "threshold_validation_stats": {
+    "event_f1": 0.3157894736842105,
+    "detected": 21,
+    "seizures": 23,
+    "false_alarms": 89,
+    "event_config": {
+      "smooth_windows": 5,
+      "min_event_seconds": 8.0,
+      "merge_gap_seconds": 3.0
+    },
+    "threshold": 0.95
+  },
+  "split": {
+    "unit": "patient",
+    "seed": 42,
+    "fractions": [
+      0.6,
+      0.2,
+      0.2
+    ],
+    "counts": {
+      "train": 14,
+      "validation": 5,
+      "test": 4
+    },
+    "train": [
+      "chb02",
+      "chb03",
+      "chb06",
+      "chb07",
+      "chb10",
+      "chb12",
+      "chb13",
+      "chb14",
+      "chb15",
+      "chb16",
+      "chb17",
+      "chb18",
+      "chb20",
+      "chb24"
+    ],
+    "validation": [
+      "chb05",
+      "chb08",
+      "chb11",
+      "chb19",
+      "chb23"
+    ],
+    "test": [
+      "chb01",
+      "chb04",
+      "chb09",
+      "chb22"
+    ],
+    "cases": {
+      "train": [
+        "chb02",
+        "chb03",
+        "chb06",
+        "chb07",
+        "chb10",
+        "chb12",
+        "chb13",
+        "chb14",
+        "chb15",
+        "chb16",
+        "chb17",
+        "chb18",
+        "chb20",
+        "chb24"
+      ],
+      "validation": [
+        "chb05",
+        "chb08",
+        "chb11",
+        "chb19",
+        "chb23"
+      ],
+      "test": [
+        "chb01",
+        "chb04",
+        "chb09",
+        "chb21",
+        "chb22"
+      ]
+    },
+    "patient_of": {
+      "chb01": "chb01",
+      "chb02": "chb02",
+      "chb03": "chb03",
+      "chb04": "chb04",
+      "chb05": "chb05",
+      "chb06": "chb06",
+      "chb07": "chb07",
+      "chb08": "chb08",
+      "chb09": "chb09",
+      "chb10": "chb10",
+      "chb11": "chb11",
+      "chb12": "chb12",
+      "chb13": "chb13",
+      "chb14": "chb14",
+      "chb15": "chb15",
+      "chb16": "chb16",
+      "chb17": "chb17",
+      "chb18": "chb18",
+      "chb19": "chb19",
+      "chb20": "chb20",
+      "chb21": "chb01",
+      "chb22": "chb22",
+      "chb23": "chb23",
+      "chb24": "chb24"
+    }
+  },
+  "train_samples": 1739078,
+  "validation_samples": 537087,
+  "test_samples": 1159592,
+  "class_weights": {
+    "background": 0.50182,
+    "seizure": 137.84702
+  },
+  "calibration": {
+    "method": "Equal-width probability bins comparing mean predicted probability with observed seizure fraction on the exported labelled windows. Temperature scaling (one factor fitted on validation windows by negative log-likelihood) is applied before the bins.",
+    "temperature": 0.589171,
+    "fitted_on": "validation",
+    "bins": {
+      "validation": {
+        "samples": 537087,
+        "positives": 2618,
+        "brier_score": 0.019077,
+        "ece": 0.033395,
+        "bins": 10,
+        "reliability": [
+          {
+            "bin_lower": 0.0,
+            "bin_upper": 0.1,
+            "count": 498498,
+            "mean_probability": 0.008815,
+            "observed_rate": 0.001661
+          },
+          {
+            "bin_lower": 0.1,
+            "bin_upper": 0.2,
+            "count": 13333,
+            "mean_probability": 0.142185,
+            "observed_rate": 0.016275
+          },
+          {
+            "bin_lower": 0.2,
+            "bin_upper": 0.3,
+            "count": 6086,
+            "mean_probability": 0.244694,
+            "observed_rate": 0.016924
+          },
+          {
+            "bin_lower": 0.3,
+            "bin_upper": 0.4,
+            "count": 3671,
+            "mean_probability": 0.345735,
+            "observed_rate": 0.017434
+          },
+          {
+            "bin_lower": 0.4,
+            "bin_upper": 0.5,
+            "count": 2645,
+            "mean_probability": 0.448275,
+            "observed_rate": 0.020416
+          },
+          {
+            "bin_lower": 0.5,
+            "bin_upper": 0.6,
+            "count": 2204,
+            "mean_probability": 0.548571,
+            "observed_rate": 0.029038
+          },
+          {
+            "bin_lower": 0.6,
+            "bin_upper": 0.7,
+            "count": 1793,
+            "mean_probability": 0.649,
+            "observed_rate": 0.026213
+          },
+          {
+            "bin_lower": 0.7,
+            "bin_upper": 0.8,
+            "count": 1725,
+            "mean_probability": 0.749922,
+            "observed_rate": 0.038261
+          },
+          {
+            "bin_lower": 0.8,
+            "bin_upper": 0.9,
+            "count": 2044,
+            "mean_probability": 0.852199,
+            "observed_rate": 0.058708
+          },
+          {
+            "bin_lower": 0.9,
+            "bin_upper": 1.0,
+            "count": 5088,
+            "mean_probability": 0.965368,
+            "observed_rate": 0.207351
+          }
+        ]
+      },
+      "test": {
+        "samples": 1159592,
+        "positives": 1343,
+        "brier_score": 0.024481,
+        "ece": 0.04254,
+        "bins": 10,
+        "reliability": [
+          {
+            "bin_lower": 0.0,
+            "bin_upper": 0.1,
+            "count": 1073183,
+            "mean_probability": 0.008433,
+            "observed_rate": 0.000119
+          },
+          {
+            "bin_lower": 0.1,
+            "bin_upper": 0.2,
+            "count": 25127,
+            "mean_probability": 0.141869,
+            "observed_rate": 0.000915
+          },
+          {
+            "bin_lower": 0.2,
+            "bin_upper": 0.3,
+            "count": 11650,
+            "mean_probability": 0.245187,
+            "observed_rate": 0.001631
+          },
+          {
+            "bin_lower": 0.3,
+            "bin_upper": 0.4,
+            "count": 7522,
+            "mean_probability": 0.347489,
+            "observed_rate": 0.002792
+          },
+          {
+            "bin_lower": 0.4,
+            "bin_upper": 0.5,
+            "count": 5672,
+            "mean_probability": 0.447729,
+            "observed_rate": 0.002645
+          },
+          {
+            "bin_lower": 0.5,
+            "bin_upper": 0.6,
+            "count": 4916,
+            "mean_probability": 0.549703,
+            "observed_rate": 0.004475
+          },
+          {
+            "bin_lower": 0.6,
+            "bin_upper": 0.7,
+            "count": 4626,
+            "mean_probability": 0.649555,
+            "observed_rate": 0.005404
+          },
+          {
+            "bin_lower": 0.7,
+            "bin_upper": 0.8,
+            "count": 4725,
+            "mean_probability": 0.751373,
+            "observed_rate": 0.008042
+          },
+          {
+            "bin_lower": 0.8,
+            "bin_upper": 0.9,
+            "count": 5786,
+            "mean_probability": 0.8521,
+            "observed_rate": 0.009506
+          },
+          {
+            "bin_lower": 0.9,
+            "bin_upper": 1.0,
+            "count": 16385,
+            "mean_probability": 0.967943,
+            "observed_rate": 0.060848
+          }
+        ]
+      }
+    },
+    "uncalibrated_bins": {
+      "validation": {
+        "samples": 537087,
+        "positives": 2618,
+        "brier_score": 0.021502,
+        "ece": 0.071069,
+        "bins": 10,
+        "reliability": [
+          {
+            "bin_lower": 0.0,
+            "bin_upper": 0.1,
+            "count": 451455,
+            "mean_probability": 0.036359,
+            "observed_rate": 0.001059
+          },
+          {
+            "bin_lower": 0.1,
+            "bin_upper": 0.2,
+            "count": 43804,
+            "mean_probability": 0.138766,
+            "observed_rate": 0.006986
+          },
+          {
+            "bin_lower": 0.2,
+            "bin_upper": 0.3,
+            "count": 15875,
+            "mean_probability": 0.244211,
+            "observed_rate": 0.015748
+          },
+          {
+            "bin_lower": 0.3,
+            "bin_upper": 0.4,
+            "count": 8264,
+            "mean_probability": 0.345062,
+            "observed_rate": 0.01682
+          },
+          {
+            "bin_lower": 0.4,
+            "bin_upper": 0.5,
+            "count": 4835,
+            "mean_probability": 0.446768,
+            "observed_rate": 0.019235
+          },
+          {
+            "bin_lower": 0.5,
+            "bin_upper": 0.6,
+            "count": 3416,
+            "mean_probability": 0.546722,
+            "observed_rate": 0.027225
+          },
+          {
+            "bin_lower": 0.6,
+            "bin_upper": 0.7,
+            "count": 2469,
+            "mean_probability": 0.648783,
+            "observed_rate": 0.036452
+          },
+          {
+            "bin_lower": 0.7,
+            "bin_upper": 0.8,
+            "count": 2203,
+            "mean_probability": 0.749645,
+            "observed_rate": 0.062188
+          },
+          {
+            "bin_lower": 0.8,
+            "bin_upper": 0.9,
+            "count": 2509,
+            "mean_probability": 0.849868,
+            "observed_rate": 0.064169
+          },
+          {
+            "bin_lower": 0.9,
+            "bin_upper": 1.0,
+            "count": 2257,
+            "mean_probability": 0.954126,
+            "observed_rate": 0.385911
+          }
+        ]
+      },
+      "test": {
+        "samples": 1159592,
+        "positives": 1343,
+        "brier_score": 0.025713,
+        "ece": 0.078246,
+        "bins": 10,
+        "reliability": [
+          {
+            "bin_lower": 0.0,
+            "bin_upper": 0.1,
+            "count": 976973,
+            "mean_probability": 0.035654,
+            "observed_rate": 6.4e-05
+          },
+          {
+            "bin_lower": 0.1,
+            "bin_upper": 0.2,
+            "count": 90044,
+            "mean_probability": 0.1383,
+            "observed_rate": 0.000677
+          },
+          {
+            "bin_lower": 0.2,
+            "bin_upper": 0.3,
+            "count": 29992,
+            "mean_probability": 0.243894,
+            "observed_rate": 0.000867
+          },
+          {
+            "bin_lower": 0.3,
+            "bin_upper": 0.4,
+            "count": 15811,
+            "mean_probability": 0.345542,
+            "observed_rate": 0.001708
+          },
+          {
+            "bin_lower": 0.4,
+            "bin_upper": 0.5,
+            "count": 10334,
+            "mean_probability": 0.446857,
+            "observed_rate": 0.002806
+          },
+          {
+            "bin_lower": 0.5,
+            "bin_upper": 0.6,
+            "count": 7990,
+            "mean_probability": 0.548742,
+            "observed_rate": 0.004756
+          },
+          {
+            "bin_lower": 0.6,
+            "bin_upper": 0.7,
+            "count": 6727,
+            "mean_probability": 0.649638,
+            "observed_rate": 0.007433
+          },
+          {
+            "bin_lower": 0.7,
+            "bin_upper": 0.8,
+            "count": 6355,
+            "mean_probability": 0.75015,
+            "observed_rate": 0.01133
+          },
+          {
+            "bin_lower": 0.8,
+            "bin_upper": 0.9,
+            "count": 7085,
+            "mean_probability": 0.852679,
+            "observed_rate": 0.015949
+          },
+          {
+            "bin_lower": 0.9,
+            "bin_upper": 1.0,
+            "count": 8281,
+            "mean_probability": 0.945758,
+            "observed_rate": 0.104335
+          }
+        ]
+      }
+    }
+  },
+  "epochs_run": 185,
+  "best_epoch": 155,
+  "validation": {
+    "patients": 5,
+    "records": 133,
+    "hours": 150.2906,
+    "windows": 537087,
+    "window_accuracy": 0.9937868538989028,
+    "window_balanced_accuracy": 0.6724628989659658,
+    "window_macro_f1": 0.6750238268308502,
+    "window_confusion_matrix": [
+      [
+        532839,
+        1630
+      ],
+      [
+        1707,
+        911
+      ]
+    ],
+    "seizures": 23,
+    "detected": 21,
+    "sensitivity": 0.9130434782608695,
+    "predicted_events": 110,
+    "false_alarms": 89,
+    "false_alarms_per_hour": 0.5921862466407661,
+    "detection_delay_seconds": {
+      "median": 5.0,
+      "mean": 11.80952380952381,
+      "min": -1.0,
+      "max": 50.0
+    },
+    "matches": [
+      {
+        "record": "chb05/chb05_06.edf",
+        "seizure": [
+          417.0,
+          532.0
+        ],
+        "detected": true,
+        "event": [
+          420.0,
+          463.0
+        ],
+        "delay_seconds": 3.0
+      },
+      {
+        "record": "chb05/chb05_13.edf",
+        "seizure": [
+          1086.0,
+          1196.0
+        ],
+        "detected": true,
+        "event": [
+          1136.0,
+          1154.0
+        ],
+        "delay_seconds": 50.0
+      },
+      {
+        "record": "chb05/chb05_16.edf",
+        "seizure": [
+          2317.0,
+          2413.0
+        ],
+        "detected": true,
+        "event": [
+          2336.0,
+          2353.0
+        ],
+        "delay_seconds": 19.0
+      },
+      {
+        "record": "chb05/chb05_17.edf",
+        "seizure": [
+          2451.0,
+          2571.0
+        ],
+        "detected": true,
+        "event": [
+          2478.0,
+          2514.0
+        ],
+        "delay_seconds": 27.0
+      },
+      {
+        "record": "chb05/chb05_22.edf",
+        "seizure": [
+          2348.0,
+          2465.0
+        ],
+        "detected": true,
+        "event": [
+          2368.0,
+          2382.0
+        ],
+        "delay_seconds": 20.0
+      },
+      {
+        "record": "chb08/chb08_02.edf",
+        "seizure": [
+          2670.0,
+          2841.0
+        ],
+        "detected": true,
+        "event": [
+          2675.0,
+          2726.0
+        ],
+        "delay_seconds": 5.0
+      },
+      {
+        "record": "chb08/chb08_05.edf",
+        "seizure": [
+          2856.0,
+          3046.0
+        ],
+        "detected": true,
+        "event": [
+          2882.0,
+          2902.0
+        ],
+        "delay_seconds": 26.0
+      },
+      {
+        "record": "chb08/chb08_11.edf",
+        "seizure": [
+          2988.0,
+          3122.0
+        ],
+        "detected": true,
+        "event": [
+          3000.0,
+          3039.0
+        ],
+        "delay_seconds": 12.0
+      },
+      {
+        "record": "chb08/chb08_13.edf",
+        "seizure": [
+          2417.0,
+          2577.0
+        ],
+        "detected": true,
+        "event": [
+          2421.0,
+          2468.0
+        ],
+        "delay_seconds": 4.0
+      },
+      {
+        "record": "chb08/chb08_21.edf",
+        "seizure": [
+          2083.0,
+          2347.0
+        ],
+        "detected": true,
+        "event": [
+          2093.0,
+          2132.0
+        ],
+        "delay_seconds": 10.0
+      },
+      {
+        "record": "chb11/chb11_82.edf",
+        "seizure": [
+          298.0,
+          320.0
+        ],
+        "detected": false,
+        "event": null,
+        "delay_seconds": null
+      },
+      {
+        "record": "chb11/chb11_92.edf",
+        "seizure": [
+          2695.0,
+          2727.0
+        ],
+        "detected": true,
+        "event": [
+          2698.0,
+          2727.0
+        ],
+        "delay_seconds": 3.0
+      },
+      {
+        "record": "chb11/chb11_99.edf",
+        "seizure": [
+          1454.0,
+          2206.0
+        ],
+        "detected": false,
+        "event": null,
+        "delay_seconds": null
+      },
+      {
+        "record": "chb19/chb19_28.edf",
+        "seizure": [
+          299.0,
+          377.0
+        ],
+        "detected": true,
+        "event": [
+          325.0,
+          338.0
+        ],
+        "delay_seconds": 26.0
+      },
+      {
+        "record": "chb19/chb19_29.edf",
+        "seizure": [
+          2964.0,
+          3041.0
+        ],
+        "detected": true,
+        "event": [
+          2984.0,
+          3025.0
+        ],
+        "delay_seconds": 20.0
+      },
+      {
+        "record": "chb19/chb19_30.edf",
+        "seizure": [
+          3159.0,
+          3240.0
+        ],
+        "detected": true,
+        "event": [
+          3186.0,
+          3203.0
+        ],
+        "delay_seconds": 27.0
+      },
+      {
+        "record": "chb23/chb23_06.edf",
+        "seizure": [
+          3962.0,
+          4075.0
+        ],
+        "detected": true,
+        "event": [
+          3964.0,
+          4011.0
+        ],
+        "delay_seconds": 2.0
+      },
+      {
+        "record": "chb23/chb23_08.edf",
+        "seizure": [
+          325.0,
+          345.0
+        ],
+        "detected": true,
+        "event": [
+          324.0,
+          345.0
+        ],
+        "delay_seconds": -1.0
+      },
+      {
+        "record": "chb23/chb23_08.edf",
+        "seizure": [
+          5104.0,
+          5151.0
+        ],
+        "detected": true,
+        "event": [
+          5103.0,
+          5151.0
+        ],
+        "delay_seconds": -1.0
+      },
+      {
+        "record": "chb23/chb23_09.edf",
+        "seizure": [
+          2589.0,
+          2660.0
+        ],
+        "detected": true,
+        "event": [
+          2588.0,
+          2660.0
+        ],
+        "delay_seconds": -1.0
+      },
+      {
+        "record": "chb23/chb23_09.edf",
+        "seizure": [
+          6885.0,
+          6947.0
+        ],
+        "detected": true,
+        "event": [
+          6884.0,
+          6947.0
+        ],
+        "delay_seconds": -1.0
+      },
+      {
+        "record": "chb23/chb23_09.edf",
+        "seizure": [
+          8505.0,
+          8532.0
+        ],
+        "detected": true,
+        "event": [
+          8504.0,
+          8532.0
+        ],
+        "delay_seconds": -1.0
+      },
+      {
+        "record": "chb23/chb23_09.edf",
+        "seizure": [
+          9580.0,
+          9664.0
+        ],
+        "detected": true,
+        "event": [
+          9579.0,
+          9627.0
+        ],
+        "delay_seconds": -1.0
+      }
+    ],
+    "false_alarm_events": [
+      {
+        "record": "chb05/chb05_06.edf",
+        "start": 469.0,
+        "stop": 506.0
+      },
+      {
+        "record": "chb05/chb05_06.edf",
+        "start": 514.0,
+        "stop": 532.0
+      },
+      {
+        "record": "chb05/chb05_07.edf",
+        "start": 1204.0,
+        "stop": 1219.0
+      },
+      {
+        "record": "chb05/chb05_09.edf",
+        "start": 28.0,
+        "stop": 45.0
+      },
+      {
+        "record": "chb05/chb05_11.edf",
+        "start": 1334.0,
+        "stop": 1342.0
+      },
+      {
+        "record": "chb05/chb05_11.edf",
+        "start": 2711.0,
+        "stop": 2726.0
+      },
+      {
+        "record": "chb05/chb05_13.edf",
+        "start": 1162.0,
+        "stop": 1196.0
+      },
+      {
+        "record": "chb05/chb05_17.edf",
+        "start": 2558.0,
+        "stop": 2571.0
+      },
+      {
+        "record": "chb05/chb05_22.edf",
+        "start": 2421.0,
+        "stop": 2463.0
+      },
+      {
+        "record": "chb05/chb05_25.edf",
+        "start": 2193.0,
+        "stop": 2203.0
+      },
+      {
+        "record": "chb08/chb08_05.edf",
+        "start": 3268.0,
+        "stop": 3290.0
+      },
+      {
+        "record": "chb08/chb08_05.edf",
+        "start": 3297.0,
+        "stop": 3335.0
+      },
+      {
+        "record": "chb08/chb08_05.edf",
+        "start": 3364.0,
+        "stop": 3411.0
+      },
+      {
+        "record": "chb08/chb08_05.edf",
+        "start": 3425.0,
+        "stop": 3437.0
+      },
+      {
+        "record": "chb08/chb08_05.edf",
+        "start": 3446.0,
+        "stop": 3454.0
+      },
+      {
+        "record": "chb08/chb08_05.edf",
+        "start": 3474.0,
+        "stop": 3485.0
+      },
+      {
+        "record": "chb08/chb08_05.edf",
+        "start": 3490.0,
+        "stop": 3499.0
+      },
+      {
+        "record": "chb08/chb08_05.edf",
+        "start": 3505.0,
+        "stop": 3513.0
+      },
+      {
+        "record": "chb08/chb08_05.edf",
+        "start": 3520.0,
+        "stop": 3529.0
+      },
+      {
+        "record": "chb08/chb08_05.edf",
+        "start": 3537.0,
+        "stop": 3548.0
+      },
+      {
+        "record": "chb08/chb08_05.edf",
+        "start": 3559.0,
+        "stop": 3568.0
+      },
+      {
+        "record": "chb11/chb11_06.edf",
+        "start": 2834.0,
+        "stop": 2848.0
+      },
+      {
+        "record": "chb11/chb11_08.edf",
+        "start": 2883.0,
+        "stop": 2895.0
+      },
+      {
+        "record": "chb11/chb11_08.edf",
+        "start": 3209.0,
+        "stop": 3217.0
+      },
+      {
+        "record": "chb11/chb11_08.edf",
+        "start": 3491.0,
+        "stop": 3501.0
+      },
+      {
+        "record": "chb11/chb11_12.edf",
+        "start": 496.0,
+        "stop": 505.0
+      },
+      {
+        "record": "chb11/chb11_26.edf",
+        "start": 1203.0,
+        "stop": 1219.0
+      },
+      {
+        "record": "chb11/chb11_54.edf",
+        "start": 2507.0,
+        "stop": 2515.0
+      },
+      {
+        "record": "chb11/chb11_55.edf",
+        "start": 2408.0,
+        "stop": 2421.0
+      },
+      {
+        "record": "chb11/chb11_62.edf",
+        "start": 0.0,
+        "stop": 10.0
+      },
+      {
+        "record": "chb19/chb19_02.edf",
+        "start": 34.0,
+        "stop": 42.0
+      },
+      {
+        "record": "chb19/chb19_02.edf",
+        "start": 193.0,
+        "stop": 203.0
+      },
+      {
+        "record": "chb19/chb19_03.edf",
+        "start": 527.0,
+        "stop": 560.0
+      },
+      {
+        "record": "chb19/chb19_03.edf",
+        "start": 567.0,
+        "stop": 603.0
+      },
+      {
+        "record": "chb19/chb19_03.edf",
+        "start": 611.0,
+        "stop": 623.0
+      },
+      {
+        "record": "chb19/chb19_03.edf",
+        "start": 632.0,
+        "stop": 664.0
+      },
+      {
+        "record": "chb19/chb19_03.edf",
+        "start": 676.0,
+        "stop": 687.0
+      },
+      {
+        "record": "chb19/chb19_03.edf",
+        "start": 693.0,
+        "stop": 701.0
+      },
+      {
+        "record": "chb19/chb19_03.edf",
+        "start": 710.0,
+        "stop": 721.0
+      },
+      {
+        "record": "chb19/chb19_03.edf",
+        "start": 746.0,
+        "stop": 754.0
+      },
+      {
+        "record": "chb19/chb19_03.edf",
+        "start": 764.0,
+        "stop": 775.0
+      },
+      {
+        "record": "chb19/chb19_03.edf",
+        "start": 785.0,
+        "stop": 800.0
+      },
+      {
+        "record": "chb19/chb19_03.edf",
+        "start": 806.0,
+        "stop": 820.0
+      },
+      {
+        "record": "chb19/chb19_03.edf",
+        "start": 858.0,
+        "stop": 887.0
+      },
+      {
+        "record": "chb19/chb19_05.edf",
+        "start": 2987.0,
+        "stop": 3011.0
+      },
+      {
+        "record": "chb19/chb19_05.edf",
+        "start": 3016.0,
+        "stop": 3032.0
+      },
+      {
+        "record": "chb19/chb19_05.edf",
+        "start": 3039.0,
+        "stop": 3053.0
+      },
+      {
+        "record": "chb19/chb19_05.edf",
+        "start": 3059.0,
+        "stop": 3078.0
+      },
+      {
+        "record": "chb19/chb19_05.edf",
+        "start": 3098.0,
+        "stop": 3111.0
+      },
+      {
+        "record": "chb19/chb19_05.edf",
+        "start": 3149.0,
+        "stop": 3165.0
+      },
+      {
+        "record": "chb19/chb19_05.edf",
+        "start": 3172.0,
+        "stop": 3184.0
+      },
+      {
+        "record": "chb19/chb19_05.edf",
+        "start": 3197.0,
+        "stop": 3217.0
+      },
+      {
+        "record": "chb19/chb19_05.edf",
+        "start": 3257.0,
+        "stop": 3287.0
+      },
+      {
+        "record": "chb19/chb19_05.edf",
+        "start": 3309.0,
+        "stop": 3319.0
+      },
+      {
+        "record": "chb19/chb19_08.edf",
+        "start": 1773.0,
+        "stop": 1786.0
+      },
+      {
+        "record": "chb19/chb19_08.edf",
+        "start": 1890.0,
+        "stop": 1901.0
+      },
+      {
+        "record": "chb19/chb19_19.edf",
+        "start": 1970.0,
+        "stop": 1979.0
+      },
+      {
+        "record": "chb19/chb19_19.edf",
+        "start": 2714.0,
+        "stop": 2725.0
+      },
+      {
+        "record": "chb19/chb19_19.edf",
+        "start": 2892.0,
+        "stop": 2901.0
+      },
+      {
+        "record": "chb19/chb19_19.edf",
+        "start": 2937.0,
+        "stop": 2946.0
+      },
+      {
+        "record": "chb19/chb19_20.edf",
+        "start": 2213.0,
+        "stop": 2221.0
+      },
+      {
+        "record": "chb19/chb19_20.edf",
+        "start": 2268.0,
+        "stop": 2277.0
+      },
+      {
+        "record": "chb19/chb19_20.edf",
+        "start": 2386.0,
+        "stop": 2399.0
+      },
+      {
+        "record": "chb19/chb19_22.edf",
+        "start": 1843.0,
+        "stop": 1852.0
+      },
+      {
+        "record": "chb19/chb19_25.edf",
+        "start": 2928.0,
+        "stop": 2942.0
+      },
+      {
+        "record": "chb19/chb19_30.edf",
+        "start": 3212.0,
+        "stop": 3235.0
+      },
+      {
+        "record": "chb23/chb23_06.edf",
+        "start": 2620.0,
+        "stop": 2632.0
+      },
+      {
+        "record": "chb23/chb23_06.edf",
+        "start": 4027.0,
+        "stop": 4066.0
+      },
+      {
+        "record": "chb23/chb23_08.edf",
+        "start": 6116.0,
+        "stop": 6192.0
+      },
+      {
+        "record": "chb23/chb23_09.edf",
+        "start": 5552.0,
+        "stop": 5617.0
+      },
+      {
+        "record": "chb23/chb23_09.edf",
+        "start": 8562.0,
+        "stop": 8578.0
+      },
+      {
+        "record": "chb23/chb23_09.edf",
+        "start": 9631.0,
+        "stop": 9640.0
+      },
+      {
+        "record": "chb23/chb23_09.edf",
+        "start": 10879.0,
+        "stop": 10889.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 9568.0,
+        "stop": 9576.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 9761.0,
+        "stop": 9779.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 9891.0,
+        "stop": 9899.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 9969.0,
+        "stop": 9979.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 10022.0,
+        "stop": 10030.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 10042.0,
+        "stop": 10053.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 10077.0,
+        "stop": 10106.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 10338.0,
+        "stop": 10348.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 10457.0,
+        "stop": 10466.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 10495.0,
+        "stop": 10509.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 10530.0,
+        "stop": 10546.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 10571.0,
+        "stop": 10591.0
+      },
+      {
+        "record": "chb23/chb23_10.edf",
+        "start": 10684.0,
+        "stop": 10707.0
+      },
+      {
+        "record": "chb23/chb23_20.edf",
+        "start": 2307.0,
+        "stop": 2315.0
+      },
+      {
+        "record": "chb23/chb23_20.edf",
+        "start": 2327.0,
+        "stop": 2338.0
+      },
+      {
+        "record": "chb23/chb23_20.edf",
+        "start": 2342.0,
+        "stop": 2350.0
+      }
+    ],
+    "per_patient": {
+      "chb05": {
+        "records": 39,
+        "hours": 39.0028,
+        "seizures": 5,
+        "detected": 5,
+        "sensitivity": 1.0,
+        "predicted_events": 15,
+        "false_alarms": 10,
+        "false_alarms_per_hour": 0.2563919948721601
+      },
+      "chb08": {
+        "records": 20,
+        "hours": 20.0064,
+        "seizures": 5,
+        "detected": 5,
+        "sensitivity": 1.0,
+        "predicted_events": 16,
+        "false_alarms": 11,
+        "false_alarms_per_hour": 0.5498243616622468
+      },
+      "chb11": {
+        "records": 35,
+        "hours": 34.7936,
+        "seizures": 3,
+        "detected": 1,
+        "sensitivity": 0.3333333333333333,
+        "predicted_events": 10,
+        "false_alarms": 9,
+        "false_alarms_per_hour": 0.2586681782255682
+      },
+      "chb19": {
+        "records": 30,
+        "hours": 29.9294,
+        "seizures": 3,
+        "detected": 3,
+        "sensitivity": 1.0,
+        "predicted_events": 39,
+        "false_alarms": 36,
+        "false_alarms_per_hour": 1.202828875317877
+      },
+      "chb23": {
+        "records": 9,
+        "hours": 26.5583,
+        "seizures": 7,
+        "detected": 7,
+        "sensitivity": 1.0,
+        "predicted_events": 30,
+        "false_alarms": 23,
+        "false_alarms_per_hour": 0.8660181989331661
+      }
+    },
+    "partition": "validation"
+  },
+  "test": {
+    "patients": 5,
+    "records": 167,
+    "hours": 328.3222,
+    "windows": 1159592,
+    "window_accuracy": 0.9929501065892141,
+    "window_balanced_accuracy": 0.8280142488583945,
+    "window_macro_f1": 0.5876322390872706,
+    "window_confusion_matrix": [
+      [
+        1150527,
+        7722
+      ],
+      [
+        453,
+        890
+      ]
+    ],
+    "seizures": 22,
+    "detected": 17,
+    "sensitivity": 0.7727272727272727,
+    "predicted_events": 391,
+    "false_alarms": 374,
+    "false_alarms_per_hour": 1.1391248434803207,
+    "detection_delay_seconds": {
+      "median": 2.0,
+      "mean": 10.0,
+      "min": -1.0,
+      "max": 56.0
+    },
+    "matches": [
+      {
+        "record": "chb01/chb01_03.edf",
+        "seizure": [
+          2996.0,
+          3036.0
+        ],
+        "detected": false,
+        "event": null,
+        "delay_seconds": null
+      },
+      {
+        "record": "chb01/chb01_04.edf",
+        "seizure": [
+          1467.0,
+          1494.0
+        ],
+        "detected": true,
+        "event": [
+          1468.0,
+          1492.0
+        ],
+        "delay_seconds": 1.0
+      },
+      {
+        "record": "chb01/chb01_15.edf",
+        "seizure": [
+          1732.0,
+          1772.0
+        ],
+        "detected": false,
+        "event": null,
+        "delay_seconds": null
+      },
+      {
+        "record": "chb01/chb01_16.edf",
+        "seizure": [
+          1015.0,
+          1066.0
+        ],
+        "detected": false,
+        "event": null,
+        "delay_seconds": null
+      },
+      {
+        "record": "chb01/chb01_18.edf",
+        "seizure": [
+          1720.0,
+          1810.0
+        ],
+        "detected": true,
+        "event": [
+          1722.0,
+          1809.0
+        ],
+        "delay_seconds": 2.0
+      },
+      {
+        "record": "chb01/chb01_21.edf",
+        "seizure": [
+          327.0,
+          420.0
+        ],
+        "detected": true,
+        "event": [
+          331.0,
+          420.0
+        ],
+        "delay_seconds": 4.0
+      },
+      {
+        "record": "chb01/chb01_26.edf",
+        "seizure": [
+          1862.0,
+          1963.0
+        ],
+        "detected": true,
+        "event": [
+          1897.0,
+          1963.0
+        ],
+        "delay_seconds": 35.0
+      },
+      {
+        "record": "chb04/chb04_05.edf",
+        "seizure": [
+          7804.0,
+          7853.0
+        ],
+        "detected": false,
+        "event": null,
+        "delay_seconds": null
+      },
+      {
+        "record": "chb04/chb04_08.edf",
+        "seizure": [
+          6446.0,
+          6557.0
+        ],
+        "detected": true,
+        "event": [
+          6502.0,
+          6521.0
+        ],
+        "delay_seconds": 56.0
+      },
+      {
+        "record": "chb04/chb04_28.edf",
+        "seizure": [
+          1679.0,
+          1781.0
+        ],
+        "detected": true,
+        "event": [
+          1681.0,
+          1781.0
+        ],
+        "delay_seconds": 2.0
+      },
+      {
+        "record": "chb04/chb04_28.edf",
+        "seizure": [
+          3782.0,
+          3898.0
+        ],
+        "detected": true,
+        "event": [
+          3796.0,
+          3851.0
+        ],
+        "delay_seconds": 14.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "seizure": [
+          12231.0,
+          12295.0
+        ],
+        "detected": true,
+        "event": [
+          12233.0,
+          12295.0
+        ],
+        "delay_seconds": 2.0
+      },
+      {
+        "record": "chb09/chb09_08.edf",
+        "seizure": [
+          2951.0,
+          3030.0
+        ],
+        "detected": true,
+        "event": [
+          2983.0,
+          3030.0
+        ],
+        "delay_seconds": 32.0
+      },
+      {
+        "record": "chb09/chb09_08.edf",
+        "seizure": [
+          9196.0,
+          9267.0
+        ],
+        "detected": true,
+        "event": [
+          9195.0,
+          9203.0
+        ],
+        "delay_seconds": -1.0
+      },
+      {
+        "record": "chb09/chb09_19.edf",
+        "seizure": [
+          5299.0,
+          5361.0
+        ],
+        "detected": true,
+        "event": [
+          5298.0,
+          5308.0
+        ],
+        "delay_seconds": -1.0
+      },
+      {
+        "record": "chb21/chb21_19.edf",
+        "seizure": [
+          1288.0,
+          1344.0
+        ],
+        "detected": false,
+        "event": null,
+        "delay_seconds": null
+      },
+      {
+        "record": "chb21/chb21_20.edf",
+        "seizure": [
+          2627.0,
+          2677.0
+        ],
+        "detected": true,
+        "event": [
+          2635.0,
+          2645.0
+        ],
+        "delay_seconds": 8.0
+      },
+      {
+        "record": "chb21/chb21_21.edf",
+        "seizure": [
+          2003.0,
+          2084.0
+        ],
+        "detected": true,
+        "event": [
+          2004.0,
+          2013.0
+        ],
+        "delay_seconds": 1.0
+      },
+      {
+        "record": "chb21/chb21_22.edf",
+        "seizure": [
+          2553.0,
+          2565.0
+        ],
+        "detected": true,
+        "event": [
+          2555.0,
+          2563.0
+        ],
+        "delay_seconds": 2.0
+      },
+      {
+        "record": "chb22/chb22_20.edf",
+        "seizure": [
+          3367.0,
+          3425.0
+        ],
+        "detected": true,
+        "event": [
+          3366.0,
+          3425.0
+        ],
+        "delay_seconds": -1.0
+      },
+      {
+        "record": "chb22/chb22_25.edf",
+        "seizure": [
+          3139.0,
+          3213.0
+        ],
+        "detected": true,
+        "event": [
+          3144.0,
+          3213.0
+        ],
+        "delay_seconds": 5.0
+      },
+      {
+        "record": "chb22/chb22_38.edf",
+        "seizure": [
+          1263.0,
+          1335.0
+        ],
+        "detected": true,
+        "event": [
+          1272.0,
+          1335.0
+        ],
+        "delay_seconds": 9.0
+      }
+    ],
+    "false_alarm_events": [
+      {
+        "record": "chb01/chb01_04.edf",
+        "start": 1016.0,
+        "stop": 1024.0
+      },
+      {
+        "record": "chb01/chb01_08.edf",
+        "start": 2691.0,
+        "stop": 2699.0
+      },
+      {
+        "record": "chb01/chb01_25.edf",
+        "start": 3544.0,
+        "stop": 3552.0
+      },
+      {
+        "record": "chb01/chb01_27.edf",
+        "start": 507.0,
+        "stop": 600.0
+      },
+      {
+        "record": "chb01/chb01_29.edf",
+        "start": 1.0,
+        "stop": 186.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 258.0,
+        "stop": 270.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 6567.0,
+        "stop": 6576.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 6596.0,
+        "stop": 6606.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 6688.0,
+        "stop": 6697.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 6753.0,
+        "stop": 6761.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 6797.0,
+        "stop": 6805.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 6812.0,
+        "stop": 6832.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 6864.0,
+        "stop": 6872.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 6884.0,
+        "stop": 6905.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 6964.0,
+        "stop": 6980.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 7022.0,
+        "stop": 7040.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 7071.0,
+        "stop": 7083.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 7216.0,
+        "stop": 7233.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 7530.0,
+        "stop": 7538.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 8711.0,
+        "stop": 8727.0
+      },
+      {
+        "record": "chb04/chb04_01.edf",
+        "start": 8926.0,
+        "stop": 8936.0
+      },
+      {
+        "record": "chb04/chb04_02.edf",
+        "start": 2502.0,
+        "stop": 2513.0
+      },
+      {
+        "record": "chb04/chb04_02.edf",
+        "start": 2699.0,
+        "stop": 2708.0
+      },
+      {
+        "record": "chb04/chb04_03.edf",
+        "start": 5009.0,
+        "stop": 5017.0
+      },
+      {
+        "record": "chb04/chb04_03.edf",
+        "start": 6191.0,
+        "stop": 6199.0
+      },
+      {
+        "record": "chb04/chb04_03.edf",
+        "start": 6462.0,
+        "stop": 6470.0
+      },
+      {
+        "record": "chb04/chb04_03.edf",
+        "start": 8605.0,
+        "stop": 8613.0
+      },
+      {
+        "record": "chb04/chb04_03.edf",
+        "start": 13631.0,
+        "stop": 13647.0
+      },
+      {
+        "record": "chb04/chb04_04.edf",
+        "start": 5007.0,
+        "stop": 5017.0
+      },
+      {
+        "record": "chb04/chb04_04.edf",
+        "start": 5819.0,
+        "stop": 5828.0
+      },
+      {
+        "record": "chb04/chb04_04.edf",
+        "start": 13188.0,
+        "stop": 13196.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 74.0,
+        "stop": 85.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 1771.0,
+        "stop": 1800.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 1830.0,
+        "stop": 1871.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 1885.0,
+        "stop": 1902.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 1911.0,
+        "stop": 1925.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 1945.0,
+        "stop": 1968.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 1976.0,
+        "stop": 1998.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 2011.0,
+        "stop": 2026.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 2045.0,
+        "stop": 2066.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 2133.0,
+        "stop": 2149.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 2164.0,
+        "stop": 2190.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 2202.0,
+        "stop": 2219.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 2229.0,
+        "stop": 2241.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 2258.0,
+        "stop": 2272.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 2297.0,
+        "stop": 2310.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 2390.0,
+        "stop": 2418.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 2465.0,
+        "stop": 2480.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 2496.0,
+        "stop": 2517.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 3073.0,
+        "stop": 3097.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 3134.0,
+        "stop": 3143.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 3147.0,
+        "stop": 3162.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 3167.0,
+        "stop": 3200.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 3234.0,
+        "stop": 3246.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 3548.0,
+        "stop": 3564.0
+      },
+      {
+        "record": "chb04/chb04_06.edf",
+        "start": 8896.0,
+        "stop": 8908.0
+      },
+      {
+        "record": "chb04/chb04_08.edf",
+        "start": 1092.0,
+        "stop": 1101.0
+      },
+      {
+        "record": "chb04/chb04_08.edf",
+        "start": 1142.0,
+        "stop": 1150.0
+      },
+      {
+        "record": "chb04/chb04_08.edf",
+        "start": 1447.0,
+        "stop": 1455.0
+      },
+      {
+        "record": "chb04/chb04_08.edf",
+        "start": 1551.0,
+        "stop": 1566.0
+      },
+      {
+        "record": "chb04/chb04_08.edf",
+        "start": 6656.0,
+        "stop": 6668.0
+      },
+      {
+        "record": "chb04/chb04_08.edf",
+        "start": 10990.0,
+        "stop": 11004.0
+      },
+      {
+        "record": "chb04/chb04_08.edf",
+        "start": 11020.0,
+        "stop": 11033.0
+      },
+      {
+        "record": "chb04/chb04_09.edf",
+        "start": 609.0,
+        "stop": 618.0
+      },
+      {
+        "record": "chb04/chb04_09.edf",
+        "start": 2510.0,
+        "stop": 2519.0
+      },
+      {
+        "record": "chb04/chb04_09.edf",
+        "start": 2608.0,
+        "stop": 2620.0
+      },
+      {
+        "record": "chb04/chb04_09.edf",
+        "start": 4687.0,
+        "stop": 4695.0
+      },
+      {
+        "record": "chb04/chb04_09.edf",
+        "start": 4943.0,
+        "stop": 4951.0
+      },
+      {
+        "record": "chb04/chb04_09.edf",
+        "start": 5066.0,
+        "stop": 5081.0
+      },
+      {
+        "record": "chb04/chb04_09.edf",
+        "start": 5089.0,
+        "stop": 5100.0
+      },
+      {
+        "record": "chb04/chb04_09.edf",
+        "start": 5109.0,
+        "stop": 5117.0
+      },
+      {
+        "record": "chb04/chb04_09.edf",
+        "start": 5133.0,
+        "stop": 5144.0
+      },
+      {
+        "record": "chb04/chb04_09.edf",
+        "start": 7484.0,
+        "stop": 7502.0
+      },
+      {
+        "record": "chb04/chb04_09.edf",
+        "start": 8937.0,
+        "stop": 8950.0
+      },
+      {
+        "record": "chb04/chb04_10.edf",
+        "start": 2642.0,
+        "stop": 2650.0
+      },
+      {
+        "record": "chb04/chb04_10.edf",
+        "start": 7299.0,
+        "stop": 7317.0
+      },
+      {
+        "record": "chb04/chb04_10.edf",
+        "start": 7326.0,
+        "stop": 7346.0
+      },
+      {
+        "record": "chb04/chb04_10.edf",
+        "start": 7353.0,
+        "stop": 7386.0
+      },
+      {
+        "record": "chb04/chb04_10.edf",
+        "start": 7390.0,
+        "stop": 7409.0
+      },
+      {
+        "record": "chb04/chb04_10.edf",
+        "start": 7465.0,
+        "stop": 7488.0
+      },
+      {
+        "record": "chb04/chb04_10.edf",
+        "start": 7494.0,
+        "stop": 7526.0
+      },
+      {
+        "record": "chb04/chb04_10.edf",
+        "start": 7575.0,
+        "stop": 7602.0
+      },
+      {
+        "record": "chb04/chb04_10.edf",
+        "start": 7986.0,
+        "stop": 7999.0
+      },
+      {
+        "record": "chb04/chb04_10.edf",
+        "start": 11664.0,
+        "stop": 11675.0
+      },
+      {
+        "record": "chb04/chb04_10.edf",
+        "start": 13126.0,
+        "stop": 13139.0
+      },
+      {
+        "record": "chb04/chb04_11.edf",
+        "start": 280.0,
+        "stop": 298.0
+      },
+      {
+        "record": "chb04/chb04_11.edf",
+        "start": 1961.0,
+        "stop": 1969.0
+      },
+      {
+        "record": "chb04/chb04_11.edf",
+        "start": 2514.0,
+        "stop": 2527.0
+      },
+      {
+        "record": "chb04/chb04_11.edf",
+        "start": 2603.0,
+        "stop": 2611.0
+      },
+      {
+        "record": "chb04/chb04_11.edf",
+        "start": 2630.0,
+        "stop": 2639.0
+      },
+      {
+        "record": "chb04/chb04_11.edf",
+        "start": 4107.0,
+        "stop": 4130.0
+      },
+      {
+        "record": "chb04/chb04_11.edf",
+        "start": 4157.0,
+        "stop": 4167.0
+      },
+      {
+        "record": "chb04/chb04_11.edf",
+        "start": 4261.0,
+        "stop": 4270.0
+      },
+      {
+        "record": "chb04/chb04_12.edf",
+        "start": 3541.0,
+        "stop": 3590.0
+      },
+      {
+        "record": "chb04/chb04_12.edf",
+        "start": 3600.0,
+        "stop": 3629.0
+      },
+      {
+        "record": "chb04/chb04_12.edf",
+        "start": 3677.0,
+        "stop": 3690.0
+      },
+      {
+        "record": "chb04/chb04_12.edf",
+        "start": 3771.0,
+        "stop": 3781.0
+      },
+      {
+        "record": "chb04/chb04_12.edf",
+        "start": 3787.0,
+        "stop": 3832.0
+      },
+      {
+        "record": "chb04/chb04_12.edf",
+        "start": 3910.0,
+        "stop": 3920.0
+      },
+      {
+        "record": "chb04/chb04_12.edf",
+        "start": 4028.0,
+        "stop": 4037.0
+      },
+      {
+        "record": "chb04/chb04_12.edf",
+        "start": 4047.0,
+        "stop": 4055.0
+      },
+      {
+        "record": "chb04/chb04_13.edf",
+        "start": 12083.0,
+        "stop": 12091.0
+      },
+      {
+        "record": "chb04/chb04_14.edf",
+        "start": 5201.0,
+        "stop": 5209.0
+      },
+      {
+        "record": "chb04/chb04_15.edf",
+        "start": 8789.0,
+        "stop": 8802.0
+      },
+      {
+        "record": "chb04/chb04_16.edf",
+        "start": 1060.0,
+        "stop": 1071.0
+      },
+      {
+        "record": "chb04/chb04_16.edf",
+        "start": 5108.0,
+        "stop": 5135.0
+      },
+      {
+        "record": "chb04/chb04_16.edf",
+        "start": 5170.0,
+        "stop": 5183.0
+      },
+      {
+        "record": "chb04/chb04_17.edf",
+        "start": 9906.0,
+        "stop": 9918.0
+      },
+      {
+        "record": "chb04/chb04_17.edf",
+        "start": 11256.0,
+        "stop": 11264.0
+      },
+      {
+        "record": "chb04/chb04_17.edf",
+        "start": 11295.0,
+        "stop": 11304.0
+      },
+      {
+        "record": "chb04/chb04_17.edf",
+        "start": 11413.0,
+        "stop": 11430.0
+      },
+      {
+        "record": "chb04/chb04_17.edf",
+        "start": 11500.0,
+        "stop": 11510.0
+      },
+      {
+        "record": "chb04/chb04_17.edf",
+        "start": 11545.0,
+        "stop": 11553.0
+      },
+      {
+        "record": "chb04/chb04_17.edf",
+        "start": 12568.0,
+        "stop": 12580.0
+      },
+      {
+        "record": "chb04/chb04_17.edf",
+        "start": 12706.0,
+        "stop": 12716.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 2181.0,
+        "stop": 2202.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 2402.0,
+        "stop": 2410.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 2418.0,
+        "stop": 2426.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 2545.0,
+        "stop": 2560.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 2578.0,
+        "stop": 2592.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 2644.0,
+        "stop": 2655.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 2733.0,
+        "stop": 2743.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 2749.0,
+        "stop": 2758.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 2768.0,
+        "stop": 2776.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 2877.0,
+        "stop": 2890.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 2912.0,
+        "stop": 2934.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 2984.0,
+        "stop": 2993.0
+      },
+      {
+        "record": "chb04/chb04_18.edf",
+        "start": 3022.0,
+        "stop": 3047.0
+      },
+      {
+        "record": "chb04/chb04_21.edf",
+        "start": 1541.0,
+        "stop": 1551.0
+      },
+      {
+        "record": "chb04/chb04_21.edf",
+        "start": 2311.0,
+        "stop": 2331.0
+      },
+      {
+        "record": "chb04/chb04_21.edf",
+        "start": 2382.0,
+        "stop": 2397.0
+      },
+      {
+        "record": "chb04/chb04_21.edf",
+        "start": 4338.0,
+        "stop": 4348.0
+      },
+      {
+        "record": "chb04/chb04_21.edf",
+        "start": 4515.0,
+        "stop": 4550.0
+      },
+      {
+        "record": "chb04/chb04_21.edf",
+        "start": 4676.0,
+        "stop": 4727.0
+      },
+      {
+        "record": "chb04/chb04_21.edf",
+        "start": 4817.0,
+        "stop": 4864.0
+      },
+      {
+        "record": "chb04/chb04_21.edf",
+        "start": 5549.0,
+        "stop": 5587.0
+      },
+      {
+        "record": "chb04/chb04_21.edf",
+        "start": 6121.0,
+        "stop": 6134.0
+      },
+      {
+        "record": "chb04/chb04_21.edf",
+        "start": 6380.0,
+        "stop": 6453.0
+      },
+      {
+        "record": "chb04/chb04_21.edf",
+        "start": 8725.0,
+        "stop": 8734.0
+      },
+      {
+        "record": "chb04/chb04_22.edf",
+        "start": 1400.0,
+        "stop": 1418.0
+      },
+      {
+        "record": "chb04/chb04_22.edf",
+        "start": 1453.0,
+        "stop": 1469.0
+      },
+      {
+        "record": "chb04/chb04_22.edf",
+        "start": 1505.0,
+        "stop": 1513.0
+      },
+      {
+        "record": "chb04/chb04_22.edf",
+        "start": 5918.0,
+        "stop": 5930.0
+      },
+      {
+        "record": "chb04/chb04_22.edf",
+        "start": 6967.0,
+        "stop": 6975.0
+      },
+      {
+        "record": "chb04/chb04_22.edf",
+        "start": 9859.0,
+        "stop": 9871.0
+      },
+      {
+        "record": "chb04/chb04_23.edf",
+        "start": 8007.0,
+        "stop": 8022.0
+      },
+      {
+        "record": "chb04/chb04_23.edf",
+        "start": 8029.0,
+        "stop": 8039.0
+      },
+      {
+        "record": "chb04/chb04_23.edf",
+        "start": 8085.0,
+        "stop": 8093.0
+      },
+      {
+        "record": "chb04/chb04_23.edf",
+        "start": 8113.0,
+        "stop": 8139.0
+      },
+      {
+        "record": "chb04/chb04_23.edf",
+        "start": 8164.0,
+        "stop": 8176.0
+      },
+      {
+        "record": "chb04/chb04_23.edf",
+        "start": 8184.0,
+        "stop": 8202.0
+      },
+      {
+        "record": "chb04/chb04_23.edf",
+        "start": 8273.0,
+        "stop": 8317.0
+      },
+      {
+        "record": "chb04/chb04_23.edf",
+        "start": 8327.0,
+        "stop": 8335.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 5516.0,
+        "stop": 5528.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 6490.0,
+        "stop": 6500.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 6525.0,
+        "stop": 6550.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 6559.0,
+        "stop": 6570.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 6681.0,
+        "stop": 6699.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 6721.0,
+        "stop": 6736.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 6744.0,
+        "stop": 6758.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 6779.0,
+        "stop": 6792.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 6817.0,
+        "stop": 6829.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 6856.0,
+        "stop": 6872.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 6897.0,
+        "stop": 6913.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 6932.0,
+        "stop": 6942.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 7077.0,
+        "stop": 7105.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 7138.0,
+        "stop": 7154.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 7167.0,
+        "stop": 7177.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 7199.0,
+        "stop": 7207.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 7241.0,
+        "stop": 7268.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 7282.0,
+        "stop": 7292.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 7303.0,
+        "stop": 7311.0
+      },
+      {
+        "record": "chb04/chb04_24.edf",
+        "start": 7347.0,
+        "stop": 7359.0
+      },
+      {
+        "record": "chb04/chb04_25.edf",
+        "start": 805.0,
+        "stop": 818.0
+      },
+      {
+        "record": "chb04/chb04_25.edf",
+        "start": 6658.0,
+        "stop": 6668.0
+      },
+      {
+        "record": "chb04/chb04_25.edf",
+        "start": 7658.0,
+        "stop": 7673.0
+      },
+      {
+        "record": "chb04/chb04_25.edf",
+        "start": 7684.0,
+        "stop": 7700.0
+      },
+      {
+        "record": "chb04/chb04_25.edf",
+        "start": 7896.0,
+        "stop": 7906.0
+      },
+      {
+        "record": "chb04/chb04_25.edf",
+        "start": 7922.0,
+        "stop": 7930.0
+      },
+      {
+        "record": "chb04/chb04_25.edf",
+        "start": 7955.0,
+        "stop": 7965.0
+      },
+      {
+        "record": "chb04/chb04_25.edf",
+        "start": 8014.0,
+        "stop": 8025.0
+      },
+      {
+        "record": "chb04/chb04_25.edf",
+        "start": 8177.0,
+        "stop": 8187.0
+      },
+      {
+        "record": "chb04/chb04_26.edf",
+        "start": 3148.0,
+        "stop": 3161.0
+      },
+      {
+        "record": "chb04/chb04_26.edf",
+        "start": 8503.0,
+        "stop": 8511.0
+      },
+      {
+        "record": "chb04/chb04_26.edf",
+        "start": 14005.0,
+        "stop": 14014.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 1287.0,
+        "stop": 1302.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 1321.0,
+        "stop": 1335.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 1365.0,
+        "stop": 1374.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 1464.0,
+        "stop": 1485.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 1792.0,
+        "stop": 1801.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2014.0,
+        "stop": 2025.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2064.0,
+        "stop": 2076.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2093.0,
+        "stop": 2101.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2251.0,
+        "stop": 2263.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2290.0,
+        "stop": 2308.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2324.0,
+        "stop": 2347.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2368.0,
+        "stop": 2397.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2403.0,
+        "stop": 2420.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2525.0,
+        "stop": 2535.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2762.0,
+        "stop": 2775.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2783.0,
+        "stop": 2791.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2837.0,
+        "stop": 2860.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 2974.0,
+        "stop": 2982.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 3004.0,
+        "stop": 3015.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 3043.0,
+        "stop": 3057.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 3139.0,
+        "stop": 3151.0
+      },
+      {
+        "record": "chb04/chb04_27.edf",
+        "start": 3185.0,
+        "stop": 3200.0
+      },
+      {
+        "record": "chb04/chb04_28.edf",
+        "start": 85.0,
+        "stop": 95.0
+      },
+      {
+        "record": "chb04/chb04_28.edf",
+        "start": 300.0,
+        "stop": 310.0
+      },
+      {
+        "record": "chb04/chb04_28.edf",
+        "start": 3872.0,
+        "stop": 3898.0
+      },
+      {
+        "record": "chb04/chb04_28.edf",
+        "start": 3928.0,
+        "stop": 3956.0
+      },
+      {
+        "record": "chb04/chb04_28.edf",
+        "start": 4666.0,
+        "stop": 4681.0
+      },
+      {
+        "record": "chb04/chb04_28.edf",
+        "start": 4780.0,
+        "stop": 4794.0
+      },
+      {
+        "record": "chb04/chb04_28.edf",
+        "start": 4798.0,
+        "stop": 4806.0
+      },
+      {
+        "record": "chb04/chb04_28.edf",
+        "start": 4844.0,
+        "stop": 4857.0
+      },
+      {
+        "record": "chb04/chb04_28.edf",
+        "start": 4934.0,
+        "stop": 4953.0
+      },
+      {
+        "record": "chb04/chb04_28.edf",
+        "start": 5670.0,
+        "stop": 5683.0
+      },
+      {
+        "record": "chb04/chb04_29.edf",
+        "start": 11366.0,
+        "stop": 11374.0
+      },
+      {
+        "record": "chb04/chb04_29.edf",
+        "start": 12781.0,
+        "stop": 12791.0
+      },
+      {
+        "record": "chb04/chb04_30.edf",
+        "start": 6890.0,
+        "stop": 6928.0
+      },
+      {
+        "record": "chb04/chb04_30.edf",
+        "start": 6937.0,
+        "stop": 6966.0
+      },
+      {
+        "record": "chb04/chb04_30.edf",
+        "start": 7305.0,
+        "stop": 7325.0
+      },
+      {
+        "record": "chb04/chb04_30.edf",
+        "start": 7530.0,
+        "stop": 7552.0
+      },
+      {
+        "record": "chb04/chb04_30.edf",
+        "start": 7602.0,
+        "stop": 7615.0
+      },
+      {
+        "record": "chb04/chb04_30.edf",
+        "start": 7718.0,
+        "stop": 7733.0
+      },
+      {
+        "record": "chb04/chb04_30.edf",
+        "start": 7966.0,
+        "stop": 7974.0
+      },
+      {
+        "record": "chb04/chb04_30.edf",
+        "start": 8353.0,
+        "stop": 8364.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 400.0,
+        "stop": 414.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 2570.0,
+        "stop": 2581.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 4034.0,
+        "stop": 4048.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 10814.0,
+        "stop": 10856.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 10861.0,
+        "stop": 10883.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 10890.0,
+        "stop": 10900.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 10932.0,
+        "stop": 10953.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 10979.0,
+        "stop": 10995.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11015.0,
+        "stop": 11059.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11077.0,
+        "stop": 11092.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11115.0,
+        "stop": 11131.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11157.0,
+        "stop": 11183.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11210.0,
+        "stop": 11240.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11257.0,
+        "stop": 11277.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11295.0,
+        "stop": 11309.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11344.0,
+        "stop": 11385.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11406.0,
+        "stop": 11418.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11445.0,
+        "stop": 11458.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11464.0,
+        "stop": 11475.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11490.0,
+        "stop": 11514.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11526.0,
+        "stop": 11537.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11562.0,
+        "stop": 11577.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11589.0,
+        "stop": 11604.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11618.0,
+        "stop": 11639.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11658.0,
+        "stop": 11688.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11714.0,
+        "stop": 11732.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 11778.0,
+        "stop": 11801.0
+      },
+      {
+        "record": "chb04/chb04_31.edf",
+        "start": 13959.0,
+        "stop": 13969.0
+      },
+      {
+        "record": "chb04/chb04_34.edf",
+        "start": 1139.0,
+        "stop": 1148.0
+      },
+      {
+        "record": "chb04/chb04_34.edf",
+        "start": 6096.0,
+        "stop": 6104.0
+      },
+      {
+        "record": "chb04/chb04_34.edf",
+        "start": 6108.0,
+        "stop": 6125.0
+      },
+      {
+        "record": "chb04/chb04_35.edf",
+        "start": 381.0,
+        "stop": 397.0
+      },
+      {
+        "record": "chb04/chb04_36.edf",
+        "start": 1971.0,
+        "stop": 1986.0
+      },
+      {
+        "record": "chb04/chb04_36.edf",
+        "start": 1991.0,
+        "stop": 1999.0
+      },
+      {
+        "record": "chb04/chb04_37.edf",
+        "start": 1642.0,
+        "stop": 1652.0
+      },
+      {
+        "record": "chb04/chb04_37.edf",
+        "start": 3889.0,
+        "stop": 3901.0
+      },
+      {
+        "record": "chb04/chb04_37.edf",
+        "start": 3916.0,
+        "stop": 3950.0
+      },
+      {
+        "record": "chb04/chb04_37.edf",
+        "start": 5401.0,
+        "stop": 5412.0
+      },
+      {
+        "record": "chb04/chb04_37.edf",
+        "start": 5418.0,
+        "stop": 5613.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 19.0,
+        "stop": 31.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 169.0,
+        "stop": 182.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 199.0,
+        "stop": 220.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 225.0,
+        "stop": 253.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 264.0,
+        "stop": 285.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 293.0,
+        "stop": 304.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 350.0,
+        "stop": 374.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 420.0,
+        "stop": 431.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 447.0,
+        "stop": 458.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 486.0,
+        "stop": 497.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 525.0,
+        "stop": 550.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 559.0,
+        "stop": 596.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 645.0,
+        "stop": 659.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 692.0,
+        "stop": 719.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 769.0,
+        "stop": 779.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 824.0,
+        "stop": 834.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 901.0,
+        "stop": 916.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 1302.0,
+        "stop": 1313.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 8371.0,
+        "stop": 8407.0
+      },
+      {
+        "record": "chb04/chb04_38.edf",
+        "start": 8412.0,
+        "stop": 8428.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 8551.0,
+        "stop": 8560.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 8615.0,
+        "stop": 8625.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 10421.0,
+        "stop": 10436.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 10454.0,
+        "stop": 10466.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 10477.0,
+        "stop": 10501.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 10535.0,
+        "stop": 10559.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 10615.0,
+        "stop": 10637.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 10648.0,
+        "stop": 10661.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 10679.0,
+        "stop": 10732.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 10772.0,
+        "stop": 10785.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 10793.0,
+        "stop": 10822.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 10884.0,
+        "stop": 10906.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 11009.0,
+        "stop": 11032.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 11178.0,
+        "stop": 11196.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 11247.0,
+        "stop": 11267.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 11477.0,
+        "stop": 11485.0
+      },
+      {
+        "record": "chb04/chb04_39.edf",
+        "start": 11656.0,
+        "stop": 11666.0
+      },
+      {
+        "record": "chb04/chb04_40.edf",
+        "start": 307.0,
+        "stop": 333.0
+      },
+      {
+        "record": "chb04/chb04_40.edf",
+        "start": 392.0,
+        "stop": 408.0
+      },
+      {
+        "record": "chb04/chb04_40.edf",
+        "start": 418.0,
+        "stop": 431.0
+      },
+      {
+        "record": "chb04/chb04_41.edf",
+        "start": 3564.0,
+        "stop": 3573.0
+      },
+      {
+        "record": "chb04/chb04_41.edf",
+        "start": 4149.0,
+        "stop": 4173.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5312.0,
+        "stop": 5332.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5340.0,
+        "stop": 5353.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5390.0,
+        "stop": 5404.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5425.0,
+        "stop": 5435.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5443.0,
+        "stop": 5456.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5467.0,
+        "stop": 5485.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5551.0,
+        "stop": 5573.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5595.0,
+        "stop": 5620.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5637.0,
+        "stop": 5655.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5672.0,
+        "stop": 5691.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5710.0,
+        "stop": 5719.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5778.0,
+        "stop": 5787.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5791.0,
+        "stop": 5805.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5814.0,
+        "stop": 5832.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 5912.0,
+        "stop": 5927.0
+      },
+      {
+        "record": "chb04/chb04_43.edf",
+        "start": 14389.0,
+        "stop": 14400.0
+      },
+      {
+        "record": "chb09/chb09_05.edf",
+        "start": 6318.0,
+        "stop": 6331.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 227.0,
+        "stop": 241.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 304.0,
+        "stop": 314.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 319.0,
+        "stop": 333.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 337.0,
+        "stop": 356.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 360.0,
+        "stop": 394.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 412.0,
+        "stop": 420.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 485.0,
+        "stop": 498.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 520.0,
+        "stop": 529.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 564.0,
+        "stop": 580.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 618.0,
+        "stop": 642.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 667.0,
+        "stop": 683.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 703.0,
+        "stop": 740.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 747.0,
+        "stop": 765.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 771.0,
+        "stop": 784.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 790.0,
+        "stop": 798.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 810.0,
+        "stop": 822.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 927.0,
+        "stop": 941.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 949.0,
+        "stop": 970.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 1012.0,
+        "stop": 1020.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 1025.0,
+        "stop": 1034.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 1059.0,
+        "stop": 1082.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 1110.0,
+        "stop": 1127.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 1298.0,
+        "stop": 1315.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 1340.0,
+        "stop": 1358.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 13031.0,
+        "stop": 13055.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 13091.0,
+        "stop": 13118.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 13154.0,
+        "stop": 13162.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 13256.0,
+        "stop": 13273.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 13300.0,
+        "stop": 13310.0
+      },
+      {
+        "record": "chb09/chb09_06.edf",
+        "start": 13335.0,
+        "stop": 13346.0
+      },
+      {
+        "record": "chb09/chb09_08.edf",
+        "start": 9208.0,
+        "stop": 9216.0
+      },
+      {
+        "record": "chb09/chb09_08.edf",
+        "start": 9227.0,
+        "stop": 9267.0
+      },
+      {
+        "record": "chb09/chb09_12.edf",
+        "start": 1127.0,
+        "stop": 1135.0
+      },
+      {
+        "record": "chb09/chb09_12.edf",
+        "start": 1387.0,
+        "stop": 1399.0
+      },
+      {
+        "record": "chb09/chb09_12.edf",
+        "start": 2753.0,
+        "stop": 2766.0
+      },
+      {
+        "record": "chb09/chb09_12.edf",
+        "start": 3187.0,
+        "stop": 3199.0
+      },
+      {
+        "record": "chb09/chb09_12.edf",
+        "start": 3291.0,
+        "stop": 3305.0
+      },
+      {
+        "record": "chb09/chb09_12.edf",
+        "start": 3614.0,
+        "stop": 3622.0
+      },
+      {
+        "record": "chb09/chb09_12.edf",
+        "start": 3870.0,
+        "stop": 3881.0
+      },
+      {
+        "record": "chb09/chb09_14.edf",
+        "start": 2357.0,
+        "stop": 2369.0
+      },
+      {
+        "record": "chb09/chb09_15.edf",
+        "start": 828.0,
+        "stop": 836.0
+      },
+      {
+        "record": "chb09/chb09_19.edf",
+        "start": 5344.0,
+        "stop": 5357.0
+      },
+      {
+        "record": "chb21/chb21_20.edf",
+        "start": 2652.0,
+        "stop": 2677.0
+      },
+      {
+        "record": "chb21/chb21_21.edf",
+        "start": 2030.0,
+        "stop": 2084.0
+      },
+      {
+        "record": "chb21/chb21_24.edf",
+        "start": 1591.0,
+        "stop": 1599.0
+      },
+      {
+        "record": "chb22/chb22_06.edf",
+        "start": 2374.0,
+        "stop": 2385.0
+      },
+      {
+        "record": "chb22/chb22_16.edf",
+        "start": 948.0,
+        "stop": 959.0
+      },
+      {
+        "record": "chb22/chb22_20.edf",
+        "start": 3476.0,
+        "stop": 3495.0
+      },
+      {
+        "record": "chb22/chb22_28.edf",
+        "start": 3466.0,
+        "stop": 3481.0
+      }
+    ],
+    "per_patient": {
+      "chb01": {
+        "records": 42,
+        "hours": 40.5522,
+        "seizures": 7,
+        "detected": 4,
+        "sensitivity": 0.5714285714285714,
+        "predicted_events": 9,
+        "false_alarms": 5,
+        "false_alarms_per_hour": 0.12329780529906566
+      },
+      "chb04": {
+        "records": 42,
+        "hours": 156.065,
+        "seizures": 4,
+        "detected": 3,
+        "sensitivity": 0.75,
+        "predicted_events": 322,
+        "false_alarms": 319,
+        "false_alarms_per_hour": 2.0440201198218686
+      },
+      "chb09": {
+        "records": 19,
+        "hours": 67.8717,
+        "seizures": 4,
+        "detected": 4,
+        "sensitivity": 1.0,
+        "predicted_events": 47,
+        "false_alarms": 43,
+        "false_alarms_per_hour": 0.6335486088942368
+      },
+      "chb21": {
+        "records": 33,
+        "hours": 32.8303,
+        "seizures": 4,
+        "detected": 3,
+        "sensitivity": 0.75,
+        "predicted_events": 6,
+        "false_alarms": 3,
+        "false_alarms_per_hour": 0.091379062349288
+      },
+      "chb22": {
+        "records": 31,
+        "hours": 31.0031,
+        "seizures": 3,
+        "detected": 3,
+        "sensitivity": 1.0,
+        "predicted_events": 7,
+        "false_alarms": 4,
+        "false_alarms_per_hour": 0.12901954108466013
+      }
+    },
+    "partition": "test"
+  },
+  "note": "Test metrics come from held-out patients only. Sensitivity and false alarms are event-level counts on a small test set. This is a research result, not a diagnosis."
+}

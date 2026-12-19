@@ -1,0 +1,72 @@
+{
+  "unit": "patient",
+  "seed": 42,
+  "fractions": [
+    0.6,
+    0.2,
+    0.2
+  ],
+  "counts": {
+    "train": 8,
+    "validation": 3,
+    "test": 3
+  },
+  "train": [
+    "chb03",
+    "chb12",
+    "chb13",
+    "chb14",
+    "chb15",
+    "chb18",
+    "chb19",
+    "chb20"
+  ],
+  "validation": [
+    "chb08",
+    "chb11",
+    "chb16"
+  ],
+  "test": [
+    "chb01",
+    "chb02",
+    "chb17"
+  ],
+  "cases": {
+    "train": [
+      "chb03",
+      "chb12",
+      "chb13",
+      "chb14",
+      "chb15",
+      "chb18",
+      "chb19",
+      "chb20"
+    ],
+    "validation": [
+      "chb08",
+      "chb11",
+      "chb16"
+    ],
+    "test": [
+      "chb01",
+      "chb02",
+      "chb17"
+    ]
+  },
+  "patient_of": {
+    "chb01": "chb01",
+    "chb02": "chb02",
+    "chb03": "chb03",
+    "chb08": "chb08",
+    "chb11": "chb11",
+    "chb12": "chb12",
+    "chb13": "chb13",
+    "chb14": "chb14",
+    "chb15": "chb15",
+    "chb16": "chb16",
+    "chb17": "chb17",
+    "chb18": "chb18",
+    "chb19": "chb19",
+    "chb20": "chb20"
+  }
+}

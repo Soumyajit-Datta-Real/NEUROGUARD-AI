@@ -1,0 +1,55 @@
+{
+  "seed": 42,
+  "fractions": [
+    0.8,
+    0.1,
+    0.1
+  ],
+  "counts": {
+    "train": 29,
+    "validation": 4,
+    "test": 3
+  },
+  "train": [
+    "Subject00",
+    "Subject02",
+    "Subject03",
+    "Subject05",
+    "Subject06",
+    "Subject08",
+    "Subject09",
+    "Subject10",
+    "Subject11",
+    "Subject12",
+    "Subject13",
+    "Subject16",
+    "Subject18",
+    "Subject19",
+    "Subject20",
+    "Subject21",
+    "Subject22",
+    "Subject24",
+    "Subject25",
+    "Subject26",
+    "Subject27",
+    "Subject28",
+    "Subject29",
+    "Subject30",
+    "Subject31",
+    "Subject32",
+    "Subject33",
+    "Subject34",
+    "Subject35"
+  ],
+  "validation": [
+    "Subject04",
+    "Subject14",
+    "Subject15",
+    "Subject23"
+  ],
+  "test": [
+    "Subject01",
+    "Subject07",
+    "Subject17"
+  ]
+}

@@ -1,0 +1,655 @@
+{
+  "active_model_id": "seizure-context-logistic-seed42",
+  "updated_at": "2026-12-18T09:30:08.375466+00:00",
+  "models": [
+    {
+      "model_name": "chbmit-seizure-seed42",
+      "architecture": "logistic_regression_bandpower",
+      "version": "0.1.0",
+      "checkpoint_location": "seizure-chbmit/seed-42/model.pt",
+      "training_dataset": "CHB-MIT",
+      "labels": [
+        "background",
+        "seizure"
+      ],
+      "channels": [
+        "FP1-F7",
+        "F7-T7",
+        "T7-P7",
+        "P7-O1",
+        "FP1-F3",
+        "F3-C3",
+        "C3-P3",
+        "P3-O1",
+        "FP2-F4",
+        "F4-C4",
+        "C4-P4",
+        "P4-O2",
+        "FP2-F8",
+        "F8-T8",
+        "P8-O2",
+        "FZ-CZ",
+        "CZ-PZ"
+      ],
+      "threshold": 0.05,
+      "event_config": {
+        "smooth_windows": 3,
+        "min_event_seconds": 4.0,
+        "merge_gap_seconds": 1.0
+      },
+      "feature_spec": {
+        "bands": [
+          "delta",
+          "theta",
+          "alpha",
+          "beta",
+          "gamma"
+        ],
+        "window_seconds": 2.0,
+        "stride_seconds": 1.0,
+        "sampling_rate": 256.0,
+        "low_cut": 0.5,
+        "high_cut": 45.0,
+        "notch_freq": 60.0
+      },
+      "evaluation_metadata": {
+        "seed": 42,
+        "split_seed": 42,
+        "partition": "test",
+        "test": {
+          "patients": 3,
+          "records": 9,
+          "hours": 7.9189,
+          "seizures": 9,
+          "detected": 9,
+          "sensitivity": 1.0,
+          "false_alarms": 613,
+          "false_alarms_per_hour": 77.40984986670408,
+          "window_accuracy": 0.37656529516994636,
+          "window_balanced_accuracy": 0.6787446561669235,
+          "detection_delay_seconds": {
+            "median": -1.0,
+            "mean": -1.0,
+            "min": -1.0,
+            "max": -1.0
+          }
+        },
+        "note": "Test metrics come from held-out patients only. Sensitivity and false alarms are event-level counts on a small test set. This is a research result, not a diagnosis.",
+        "calibration": {
+          "method": "Bin probabilities into equal-width bins; compare mean predicted probability with observed seizure fraction.",
+          "generated_at": "2026-12-16T12:01:17.517449+00:00",
+          "bins": {
+            "validation": {
+              "samples": 16766,
+              "positives": 1166,
+              "brier_score": 0.407469,
+              "ece": 0.49073,
+              "bins": 10,
+              "reliability": [
+                {
+                  "bin_lower": 0.0,
+                  "bin_upper": 0.1,
+                  "count": 3705,
+                  "mean_probability": 0.034821,
+                  "observed_rate": 0.003239
+                },
+                {
+                  "bin_lower": 0.1,
+                  "bin_upper": 0.2,
+                  "count": 1386,
+                  "mean_probability": 0.14632,
+                  "observed_rate": 0.010823
+                },
+                {
+                  "bin_lower": 0.2,
+                  "bin_upper": 0.3,
+                  "count": 895,
+                  "mean_probability": 0.249143,
+                  "observed_rate": 0.01676
+                },
+                {
+                  "bin_lower": 0.3,
+                  "bin_upper": 0.4,
+                  "count": 782,
+                  "mean_probability": 0.348084,
+                  "observed_rate": 0.014066
+                },
+                {
+                  "bin_lower": 0.4,
+                  "bin_upper": 0.5,
+                  "count": 711,
+                  "mean_probability": 0.450271,
+                  "observed_rate": 0.009845
+                },
+                {
+                  "bin_lower": 0.5,
+                  "bin_upper": 0.6,
+                  "count": 700,
+                  "mean_probability": 0.548772,
+                  "observed_rate": 0.03
+                },
+                {
+                  "bin_lower": 0.6,
+                  "bin_upper": 0.7,
+                  "count": 692,
+                  "mean_probability": 0.650053,
+                  "observed_rate": 0.020231
+                },
+                {
+                  "bin_lower": 0.7,
+                  "bin_upper": 0.8,
+                  "count": 802,
+                  "mean_probability": 0.752633,
+                  "observed_rate": 0.01995
+                },
+                {
+                  "bin_lower": 0.8,
+                  "bin_upper": 0.9,
+                  "count": 1123,
+                  "mean_probability": 0.851899,
+                  "observed_rate": 0.026714
+                },
+                {
+                  "bin_lower": 0.9,
+                  "bin_upper": 1.0,
+                  "count": 5970,
+                  "mean_probability": 0.980261,
+                  "observed_rate": 0.171692
+                }
+              ]
+            },
+            "test": {
+              "samples": 27950,
+              "positives": 633,
+              "brier_score": 0.257711,
+              "ece": 0.319798,
+              "bins": 10,
+              "reliability": [
+                {
+                  "bin_lower": 0.0,
+                  "bin_upper": 0.1,
+                  "count": 13767,
+                  "mean_probability": 0.019082,
+                  "observed_rate": 0.001598
+                },
+                {
+                  "bin_lower": 0.1,
+                  "bin_upper": 0.2,
+                  "count": 2015,
+                  "mean_probability": 0.144887,
+                  "observed_rate": 0.007444
+                },
+                {
+                  "bin_lower": 0.2,
+                  "bin_upper": 0.3,
+                  "count": 1263,
+                  "mean_probability": 0.247095,
+                  "observed_rate": 0.007918
+                },
+                {
+                  "bin_lower": 0.3,
+                  "bin_upper": 0.4,
+                  "count": 974,
+                  "mean_probability": 0.348272,
+                  "observed_rate": 0.011294
+                },
+                {
+                  "bin_lower": 0.4,
+                  "bin_upper": 0.5,
+                  "count": 865,
+                  "mean_probability": 0.448302,
+                  "observed_rate": 0.017341
+                },
+                {
+                  "bin_lower": 0.5,
+                  "bin_upper": 0.6,
+                  "count": 741,
+                  "mean_probability": 0.549198,
+                  "observed_rate": 0.021592
+                },
+                {
+                  "bin_lower": 0.6,
+                  "bin_upper": 0.7,
+                  "count": 785,
+                  "mean_probability": 0.64978,
+                  "observed_rate": 0.034395
+                },
+                {
+                  "bin_lower": 0.7,
+                  "bin_upper": 0.8,
+                  "count": 892,
+                  "mean_probability": 0.750743,
+                  "observed_rate": 0.025785
+                },
+                {
+                  "bin_lower": 0.8,
+                  "bin_upper": 0.9,
+                  "count": 1136,
+                  "mean_probability": 0.851995,
+                  "observed_rate": 0.046655
+                },
+                {
+                  "bin_lower": 0.9,
+                  "bin_upper": 1.0,
+                  "count": 5512,
+                  "mean_probability": 0.983864,
+                  "observed_rate": 0.080007
+                }
+              ]
+            }
+          }
+        }
+      },
+      "created_at": "2026-12-16T15:49:48.403068+00:00",
+      "is_active": false
+    },
+    {
+      "model_name": "seizure-context-logistic-seed42",
+      "architecture": "logistic_regression_context_bandpower",
+      "version": "0.3.0",
+      "checkpoint_location": "seizure-context-logistic/seed-42/model.pt",
+      "training_dataset": "chbmit",
+      "labels": [
+        "background",
+        "seizure"
+      ],
+      "channels": [
+        "FP1-F7",
+        "F7-T7",
+        "T7-P7",
+        "P7-O1",
+        "FP1-F3",
+        "F3-C3",
+        "C3-P3",
+        "P3-O1",
+        "FP2-F4",
+        "F4-C4",
+        "C4-P4",
+        "P4-O2",
+        "FP2-F8",
+        "F8-T8",
+        "P8-O2",
+        "FZ-CZ",
+        "CZ-PZ"
+      ],
+      "threshold": 0.95,
+      "event_config": {
+        "smooth_windows": 5,
+        "min_event_seconds": 8.0,
+        "merge_gap_seconds": 3.0
+      },
+      "feature_spec": {
+        "bands": [
+          "delta",
+          "theta",
+          "alpha",
+          "beta",
+          "gamma"
+        ],
+        "window_seconds": 2.0,
+        "stride_seconds": 1.0,
+        "sampling_rate": 256.0,
+        "low_cut": 0.5,
+        "high_cut": 45.0,
+        "notch_freq": 60.0,
+        "context_seconds": 8.0,
+        "normalisation": "per_recording_robust_z",
+        "artifact_flat_std_uv": 0.05,
+        "artifact_ptp_limit_uv": 2000.0
+      },
+      "evaluation_metadata": {
+        "seed": 42,
+        "split_seed": 42,
+        "partition": "test",
+        "test": {
+          "patients": 5,
+          "records": 167,
+          "hours": 328.3222,
+          "seizures": 22,
+          "detected": 13,
+          "sensitivity": 0.5909090909090909,
+          "false_alarms": 111,
+          "false_alarms_per_hour": 0.33808250702223425,
+          "window_accuracy": 0.9971705565405763,
+          "window_balanced_accuracy": 0.6996008549910075,
+          "detection_delay_seconds": {
+            "median": 17.0,
+            "mean": 19.923076923076923,
+            "min": -1.0,
+            "max": 62.0
+          }
+        },
+        "note": "Test metrics come from held-out patients only. Sensitivity and false alarms are event-level counts on a small test set. This is a research result, not a diagnosis.",
+        "calibration": {
+          "method": "Equal-width probability bins comparing mean predicted probability with observed seizure fraction on the exported labelled windows. Temperature scaling (one factor fitted on validation windows by negative log-likelihood) is applied before the bins.",
+          "temperature": 0.960634,
+          "fitted_on": "validation",
+          "bins": {
+            "validation": {
+              "samples": 537087,
+              "positives": 2618,
+              "brier_score": 0.011734,
+              "ece": 0.018063,
+              "bins": 10,
+              "reliability": [
+                {
+                  "bin_lower": 0.0,
+                  "bin_upper": 0.1,
+                  "count": 514773,
+                  "mean_probability": 0.005938,
+                  "observed_rate": 0.00189
+                },
+                {
+                  "bin_lower": 0.1,
+                  "bin_upper": 0.2,
+                  "count": 8017,
+                  "mean_probability": 0.140464,
+                  "observed_rate": 0.036048
+                },
+                {
+                  "bin_lower": 0.2,
+                  "bin_upper": 0.3,
+                  "count": 3410,
+                  "mean_probability": 0.244629,
+                  "observed_rate": 0.03695
+                },
+                {
+                  "bin_lower": 0.3,
+                  "bin_upper": 0.4,
+                  "count": 2090,
+                  "mean_probability": 0.347182,
+                  "observed_rate": 0.030144
+                },
+                {
+                  "bin_lower": 0.4,
+                  "bin_upper": 0.5,
+                  "count": 1428,
+                  "mean_probability": 0.447762,
+                  "observed_rate": 0.044818
+                },
+                {
+                  "bin_lower": 0.5,
+                  "bin_upper": 0.6,
+                  "count": 1210,
+                  "mean_probability": 0.548565,
+                  "observed_rate": 0.060331
+                },
+                {
+                  "bin_lower": 0.6,
+                  "bin_upper": 0.7,
+                  "count": 1067,
+                  "mean_probability": 0.647997,
+                  "observed_rate": 0.061856
+                },
+                {
+                  "bin_lower": 0.7,
+                  "bin_upper": 0.8,
+                  "count": 1003,
+                  "mean_probability": 0.749142,
+                  "observed_rate": 0.073779
+                },
+                {
+                  "bin_lower": 0.8,
+                  "bin_upper": 0.9,
+                  "count": 1120,
+                  "mean_probability": 0.850837,
+                  "observed_rate": 0.108929
+                },
+                {
+                  "bin_lower": 0.9,
+                  "bin_upper": 1.0,
+                  "count": 2969,
+                  "mean_probability": 0.969273,
+                  "observed_rate": 0.258673
+                }
+              ]
+            },
+            "test": {
+              "samples": 1159592,
+              "positives": 1343,
+              "brier_score": 0.011445,
+              "ece": 0.022641,
+              "bins": 10,
+              "reliability": [
+                {
+                  "bin_lower": 0.0,
+                  "bin_upper": 0.1,
+                  "count": 1110709,
+                  "mean_probability": 0.005754,
+                  "observed_rate": 0.000147
+                },
+                {
+                  "bin_lower": 0.1,
+                  "bin_upper": 0.2,
+                  "count": 15619,
+                  "mean_probability": 0.14144,
+                  "observed_rate": 0.003713
+                },
+                {
+                  "bin_lower": 0.2,
+                  "bin_upper": 0.3,
+                  "count": 7373,
+                  "mean_probability": 0.246321,
+                  "observed_rate": 0.00868
+                },
+                {
+                  "bin_lower": 0.3,
+                  "bin_upper": 0.4,
+                  "count": 4605,
+                  "mean_probability": 0.346916,
+                  "observed_rate": 0.013029
+                },
+                {
+                  "bin_lower": 0.4,
+                  "bin_upper": 0.5,
+                  "count": 3723,
+                  "mean_probability": 0.44814,
+                  "observed_rate": 0.013699
+                },
+                {
+                  "bin_lower": 0.5,
+                  "bin_upper": 0.6,
+                  "count": 3160,
+                  "mean_probability": 0.548885,
+                  "observed_rate": 0.018987
+                },
+                {
+                  "bin_lower": 0.6,
+                  "bin_upper": 0.7,
+                  "count": 2797,
+                  "mean_probability": 0.64952,
+                  "observed_rate": 0.021452
+                },
+                {
+                  "bin_lower": 0.7,
+                  "bin_upper": 0.8,
+                  "count": 2632,
+                  "mean_probability": 0.750475,
+                  "observed_rate": 0.020897
+                },
+                {
+                  "bin_lower": 0.8,
+                  "bin_upper": 0.9,
+                  "count": 2678,
+                  "mean_probability": 0.851149,
+                  "observed_rate": 0.03062
+                },
+                {
+                  "bin_lower": 0.9,
+                  "bin_upper": 1.0,
+                  "count": 6296,
+                  "mean_probability": 0.9702,
+                  "observed_rate": 0.109593
+                }
+              ]
+            }
+          },
+          "uncalibrated_bins": {
+            "validation": {
+              "samples": 537087,
+              "positives": 2618,
+              "brier_score": 0.011739,
+              "ece": 0.019142,
+              "bins": 10,
+              "reliability": [
+                {
+                  "bin_lower": 0.0,
+                  "bin_upper": 0.1,
+                  "count": 513638,
+                  "mean_probability": 0.006703,
+                  "observed_rate": 0.001828
+                },
+                {
+                  "bin_lower": 0.1,
+                  "bin_upper": 0.2,
+                  "count": 8719,
+                  "mean_probability": 0.140515,
+                  "observed_rate": 0.034752
+                },
+                {
+                  "bin_lower": 0.2,
+                  "bin_upper": 0.3,
+                  "count": 3672,
+                  "mean_probability": 0.244727,
+                  "observed_rate": 0.037037
+                },
+                {
+                  "bin_lower": 0.3,
+                  "bin_upper": 0.4,
+                  "count": 2187,
+                  "mean_probability": 0.347309,
+                  "observed_rate": 0.032465
+                },
+                {
+                  "bin_lower": 0.4,
+                  "bin_upper": 0.5,
+                  "count": 1502,
+                  "mean_probability": 0.447435,
+                  "observed_rate": 0.043941
+                },
+                {
+                  "bin_lower": 0.5,
+                  "bin_upper": 0.6,
+                  "count": 1258,
+                  "mean_probability": 0.548636,
+                  "observed_rate": 0.060413
+                },
+                {
+                  "bin_lower": 0.6,
+                  "bin_upper": 0.7,
+                  "count": 1100,
+                  "mean_probability": 0.648423,
+                  "observed_rate": 0.062727
+                },
+                {
+                  "bin_lower": 0.7,
+                  "bin_upper": 0.8,
+                  "count": 1017,
+                  "mean_probability": 0.749692,
+                  "observed_rate": 0.07473
+                },
+                {
+                  "bin_lower": 0.8,
+                  "bin_upper": 0.9,
+                  "count": 1140,
+                  "mean_probability": 0.851398,
+                  "observed_rate": 0.105263
+                },
+                {
+                  "bin_lower": 0.9,
+                  "bin_upper": 1.0,
+                  "count": 2854,
+                  "mean_probability": 0.968477,
+                  "observed_rate": 0.266994
+                }
+              ]
+            },
+            "test": {
+              "samples": 1159592,
+              "positives": 1343,
+              "brier_score": 0.011454,
+              "ece": 0.023679,
+              "bins": 10,
+              "reliability": [
+                {
+                  "bin_lower": 0.0,
+                  "bin_upper": 0.1,
+                  "count": 1108452,
+                  "mean_probability": 0.006512,
+                  "observed_rate": 0.000141
+                },
+                {
+                  "bin_lower": 0.1,
+                  "bin_upper": 0.2,
+                  "count": 16995,
+                  "mean_probability": 0.14119,
+                  "observed_rate": 0.003589
+                },
+                {
+                  "bin_lower": 0.2,
+                  "bin_upper": 0.3,
+                  "count": 7776,
+                  "mean_probability": 0.245805,
+                  "observed_rate": 0.007587
+                },
+                {
+                  "bin_lower": 0.3,
+                  "bin_upper": 0.4,
+                  "count": 4933,
+                  "mean_probability": 0.346301,
+                  "observed_rate": 0.013582
+                },
+                {
+                  "bin_lower": 0.4,
+                  "bin_upper": 0.5,
+                  "count": 3873,
+                  "mean_probability": 0.448286,
+                  "observed_rate": 0.013684
+                },
+                {
+                  "bin_lower": 0.5,
+                  "bin_upper": 0.6,
+                  "count": 3273,
+                  "mean_probability": 0.548747,
+                  "observed_rate": 0.018637
+                },
+                {
+                  "bin_lower": 0.6,
+                  "bin_upper": 0.7,
+                  "count": 2878,
+                  "mean_probability": 0.649348,
+                  "observed_rate": 0.022585
+                },
+                {
+                  "bin_lower": 0.7,
+                  "bin_upper": 0.8,
+                  "count": 2661,
+                  "mean_probability": 0.750158,
+                  "observed_rate": 0.021421
+                },
+                {
+                  "bin_lower": 0.8,
+                  "bin_upper": 0.9,
+                  "count": 2683,
+                  "mean_probability": 0.850846,
+                  "observed_rate": 0.031681
+                },
+                {
+                  "bin_lower": 0.9,
+                  "bin_upper": 1.0,
+                  "count": 6068,
+                  "mean_probability": 0.96947,
+                  "observed_rate": 0.111898
+                }
+              ]
+            }
+          }
+        }
+      },
+      "research_status": "experimental",
+      "research_status_rationale": "Newly registered checkpoints require independent research review.",
+      "created_at": "2026-12-18T06:43:45.194200+00:00",
+      "is_active": true
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "model": "eegnet",
+  "dataset": "eegmat",
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "epochs_budget": 30,
+  "test_accuracy": {
+    "mean": 0.7838427947598253,
+    "std": 0.035138595937622474,
+    "min": 0.7510917030567685,
+    "max": 0.8209606986899564,
+    "values": [
+      0.7794759825327511,
+      0.8209606986899564,
+      0.7510917030567685
+    ]
+  },
+  "test_balanced_accuracy": {
+    "mean": 0.7355353196474691,
+    "std": 0.1125373055998591,
+    "min": 0.6102191335836196,
+    "max": 0.8279681550709588,
+    "values": [
+      0.7684186702878292,
+      0.8279681550709588,
+      0.6102191335836196
+    ]
+  },
+  "test_macro_f1": {
+    "mean": 0.7095820998484225,
+    "std": 0.08295177263545309,
+    "min": 0.6185118073415945,
+    "max": 0.7808203188832084,
+    "values": [
+      0.7294141733204644,
+      0.7808203188832084,
+      0.6185118073415945
+    ]
+  },
+  "test_auc_macro_ovr": {
+    "mean": 0.8456656992482539,
+    "std": 0.06788470610754334,
+    "min": 0.7780174135314323,
+    "max": 0.9137843810741006,
+    "values": [
+      0.8451953031392284,
+      0.9137843810741006,
+      0.7780174135314323
+    ]
+  },
+  "runs": [
+    {
+      "seed": 42,
+      "test_accuracy": 0.7794759825327511,
+      "test_balanced_accuracy": 0.7684186702878292,
+      "test_macro_f1": 0.7294141733204644,
+      "test_auc_macro_ovr": 0.8451953031392284,
+      "best_epoch": 11,
+      "epochs_run": 23
+    },
+    {
+      "seed": 43,
+      "test_accuracy": 0.8209606986899564,
+      "test_balanced_accuracy": 0.8279681550709588,
+      "test_macro_f1": 0.7808203188832084,
+      "test_auc_macro_ovr": 0.9137843810741006,
+      "best_epoch": 15,
+      "epochs_run": 27
+    },
+    {
+      "seed": 44,
+      "test_accuracy": 0.7510917030567685,
+      "test_balanced_accuracy": 0.6102191335836196,
+      "test_macro_f1": 0.6185118073415945,
+      "test_auc_macro_ovr": 0.7780174135314323,
+      "best_epoch": 6,
+      "epochs_run": 18
+    }
+  ],
+  "note": "Standard deviation is the sample standard deviation over seeds (ddof=1). Test metrics come from held-out subjects only."
+}

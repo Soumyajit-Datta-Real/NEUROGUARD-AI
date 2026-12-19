@@ -32,7 +32,7 @@ Nothing below is claimed until it runs on real data.
 | 7 | EEG workstation and AI analysis pages | **done** (Workstation, AI Analysis, Research Analytics, Model Laboratory and Reports pages built) |
 | 8 | PDF research reports | **done** (ReportLab PDF from a completed analysis, stored and downloadable) |
 | 9 | Full test suite (upload tests exist now) | planned |
-| 10 | Deployment configuration | planned |
+| 10 | Deployment configuration | **done** (Render Blueprint in `render.yaml`) |
 | 11 | Full-corpus seizure model study (673 records, 24 cases, XGBoost retrain) | done |
 
 The interface shows a "module not built yet" notice for every page that has no
@@ -943,11 +943,11 @@ cp ../.env.example .env
 The backend reads `backend/.env` only. It ignores `VITE_*` variables, and the
 frontend never reads this file.
 
-The supported deployment target is a local workstation. The API has no
-multi-user authentication for recording and analysis routes; do not bind it to
-`0.0.0.0` or expose it to an untrusted network. Keep EEG files and the SQLite
-database on the workstation. Optional Nemotron explanations send only
-de-identified derived results after explicit per-analysis consent.
+The app runs on a local workstation and on Render.com. The API has no
+multi-user authentication for recording and analysis routes. Use the Render
+deployment or a trusted local network; do not expose the API to an untrusted
+network. Optional Nemotron explanations send only de-identified derived results
+after explicit per-analysis consent.
 
 ### Enable Nemotron Ultra explanations
 
@@ -1006,6 +1006,51 @@ NEUROGUARD_DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/neurog
 ```
 
 Docker is not required for development.
+
+## Deploy on Render.com
+
+`render.yaml` at the repository root defines the full stack:
+
+- `neuroguard-ai-api` - FastAPI web service (Python 3.12). The start command
+  binds `0.0.0.0:$PORT` and has one worker. The job queue and training thread
+  run inside that process. Health check: `/api/v1/health`. A 5 GB persistent
+  disk is mounted at `/var/data`.
+- `neuroguard-ai-web` - static frontend, built with `npm ci && npm run build`,
+  with a rewrite of every path to `/index.html`.
+- `neuroguard-db` - Render Postgres. Its connection string is passed as
+  `NEUROGUARD_DATABASE_URL`.
+
+Steps:
+
+1. Push the repository to GitHub or GitLab.
+2. In Render: **New** -> **Blueprint**, then select the repository. Render
+   reads `render.yaml` and creates the three services.
+3. Add variables in the Render dashboard, then redeploy the service:
+   - On `neuroguard-ai-web`: `VITE_API_BASE_URL` =
+     `https://<api-service>.onrender.com/api/v1`
+   - On `neuroguard-ai-api`: `NEUROGUARD_CORS_ORIGINS` =
+     `https://<web-service>.onrender.com`
+   - On `neuroguard-ai-api`, optional: `NEUROGUARD_NVIDIA_API_KEY`
+     (enables Nemotron explanations).
+
+Render details:
+
+- Render's `DATABASE_URL` is accepted when `NEUROGUARD_DATABASE_URL` is not
+  set. `postgres://`, `postgresql://` and `postgresql+psycopg2://` URLs become
+  `postgresql+psycopg://`, so the psycopg 3 driver in `requirements.txt` is
+  used.
+- Uploads, reports, data and model files use the disk paths set in
+  `render.yaml` under `/var/data`.
+- The app creates missing database tables on startup (`create_all`).
+- Small checkpoints and `registry.json` are committed under `backend/models`.
+  On a production start, if `/var/data/models` has no `registry.json`, the app
+  copies the bundled files into that folder. Later starts keep existing files,
+  so training results on the disk are not overwritten.
+- The API service uses the `starter` plan because persistent disks are not
+  available on free instances. The database uses the paid `0.1c-256mb` plan
+  (about $6/month), so it does not expire after 30 days.
+- Keep one worker. The analysis job queue and training thread run in that
+  process.
 
 ## Machine note: Windows Smart App Control
 

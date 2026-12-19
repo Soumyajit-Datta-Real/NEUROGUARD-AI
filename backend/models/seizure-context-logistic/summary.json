@@ -1,0 +1,323 @@
+{
+  "dataset": "chbmit",
+  "model": "logistic regression on window band powers",
+  "architecture": "logistic_regression_context_bandpower",
+  "features": "data\\features\\chbmit",
+  "cases": [
+    "chb01",
+    "chb02",
+    "chb03",
+    "chb04",
+    "chb05",
+    "chb06",
+    "chb07",
+    "chb08",
+    "chb09",
+    "chb10",
+    "chb11",
+    "chb12",
+    "chb13",
+    "chb14",
+    "chb15",
+    "chb16",
+    "chb17",
+    "chb18",
+    "chb19",
+    "chb20",
+    "chb21",
+    "chb22",
+    "chb23",
+    "chb24"
+  ],
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "split_seed": 42,
+  "fractions": [
+    0.6,
+    0.2,
+    0.2
+  ],
+  "test_sensitivity": {
+    "mean": 0.6212121212121212,
+    "std": 0.05248638810814775,
+    "min": 0.5909090909090909,
+    "max": 0.6818181818181818,
+    "values": [
+      0.5909090909090909,
+      0.6818181818181818,
+      0.5909090909090909
+    ]
+  },
+  "test_false_alarms_per_hour": {
+    "mean": 0.33808250702223425,
+    "std": 0.02132051846086161,
+    "min": 0.3167619885613726,
+    "max": 0.35940302548309583,
+    "values": [
+      0.33808250702223425,
+      0.35940302548309583,
+      0.3167619885613726
+    ]
+  },
+  "test_window_balanced_accuracy": {
+    "mean": 0.7113729695883765,
+    "std": 0.022695109224518156,
+    "min": 0.6969826620466212,
+    "max": 0.7375353917275006,
+    "values": [
+      0.6996008549910075,
+      0.7375353917275006,
+      0.6969826620466212
+    ]
+  },
+  "test_window_accuracy": {
+    "mean": 0.9971630826474599,
+    "std": 2.0045905078797003e-05,
+    "min": 0.9971403735106831,
+    "max": 0.9971783178911203,
+    "values": [
+      0.9971705565405763,
+      0.9971783178911203,
+      0.9971403735106831
+    ]
+  },
+  "test_detection_delay_median_seconds": {
+    "mean": 13.666666666666666,
+    "std": 2.8867513459481287,
+    "min": 12.0,
+    "max": 17.0,
+    "values": [
+      17.0,
+      12.0,
+      12.0
+    ]
+  },
+  "runs": [
+    {
+      "seed": 42,
+      "threshold": 0.95,
+      "temperature": 0.960634,
+      "event_config": {
+        "smooth_windows": 5,
+        "min_event_seconds": 8.0,
+        "merge_gap_seconds": 3.0
+      },
+      "test_sensitivity": 0.5909090909090909,
+      "test_detected": 13,
+      "test_seizures": 22,
+      "test_false_alarms": 111,
+      "test_false_alarms_per_hour": 0.33808250702223425,
+      "test_detection_delay_median_seconds": 17.0,
+      "test_window_balanced_accuracy": 0.6996008549910075,
+      "test_window_accuracy": 0.9971705565405763,
+      "test_ece": 0.022641,
+      "uncalibrated_test_ece": 0.023679,
+      "best_epoch": 21,
+      "epochs_run": 51,
+      "per_patient": {
+        "chb01": {
+          "records": 42,
+          "hours": 40.5522,
+          "seizures": 7,
+          "detected": 3,
+          "sensitivity": 0.42857142857142855,
+          "predicted_events": 10,
+          "false_alarms": 7,
+          "false_alarms_per_hour": 0.17261692741869192
+        },
+        "chb04": {
+          "records": 42,
+          "hours": 156.065,
+          "seizures": 4,
+          "detected": 2,
+          "sensitivity": 0.5,
+          "predicted_events": 73,
+          "false_alarms": 71,
+          "false_alarms_per_hour": 0.45493864735847234
+        },
+        "chb09": {
+          "records": 19,
+          "hours": 67.8717,
+          "seizures": 4,
+          "detected": 4,
+          "sensitivity": 1.0,
+          "predicted_events": 26,
+          "false_alarms": 22,
+          "false_alarms_per_hour": 0.3241411487365863
+        },
+        "chb21": {
+          "records": 33,
+          "hours": 32.8303,
+          "seizures": 4,
+          "detected": 1,
+          "sensitivity": 0.25,
+          "predicted_events": 4,
+          "false_alarms": 3,
+          "false_alarms_per_hour": 0.091379062349288
+        },
+        "chb22": {
+          "records": 31,
+          "hours": 31.0031,
+          "seizures": 3,
+          "detected": 3,
+          "sensitivity": 1.0,
+          "predicted_events": 11,
+          "false_alarms": 8,
+          "false_alarms_per_hour": 0.25803908216932026
+        }
+      }
+    },
+    {
+      "seed": 43,
+      "threshold": 0.95,
+      "temperature": 0.926029,
+      "event_config": {
+        "smooth_windows": 5,
+        "min_event_seconds": 8.0,
+        "merge_gap_seconds": 1.0
+      },
+      "test_sensitivity": 0.6818181818181818,
+      "test_detected": 15,
+      "test_seizures": 22,
+      "test_false_alarms": 118,
+      "test_false_alarms_per_hour": 0.35940302548309583,
+      "test_detection_delay_median_seconds": 12.0,
+      "test_window_balanced_accuracy": 0.7375353917275006,
+      "test_window_accuracy": 0.9971783178911203,
+      "test_ece": 0.018288,
+      "uncalibrated_test_ece": 0.019794,
+      "best_epoch": 61,
+      "epochs_run": 91,
+      "per_patient": {
+        "chb01": {
+          "records": 42,
+          "hours": 40.5522,
+          "seizures": 7,
+          "detected": 3,
+          "sensitivity": 0.42857142857142855,
+          "predicted_events": 9,
+          "false_alarms": 6,
+          "false_alarms_per_hour": 0.1479573663588788
+        },
+        "chb04": {
+          "records": 42,
+          "hours": 156.065,
+          "seizures": 4,
+          "detected": 2,
+          "sensitivity": 0.5,
+          "predicted_events": 96,
+          "false_alarms": 94,
+          "false_alarms_per_hour": 0.6023131387562873
+        },
+        "chb09": {
+          "records": 19,
+          "hours": 67.8717,
+          "seizures": 4,
+          "detected": 4,
+          "sensitivity": 1.0,
+          "predicted_events": 18,
+          "false_alarms": 14,
+          "false_alarms_per_hour": 0.20627164010510035
+        },
+        "chb21": {
+          "records": 33,
+          "hours": 32.8303,
+          "seizures": 4,
+          "detected": 3,
+          "sensitivity": 0.75,
+          "predicted_events": 5,
+          "false_alarms": 2,
+          "false_alarms_per_hour": 0.060919374899525335
+        },
+        "chb22": {
+          "records": 31,
+          "hours": 31.0031,
+          "seizures": 3,
+          "detected": 3,
+          "sensitivity": 1.0,
+          "predicted_events": 5,
+          "false_alarms": 2,
+          "false_alarms_per_hour": 0.06450977054233006
+        }
+      }
+    },
+    {
+      "seed": 44,
+      "threshold": 0.95,
+      "temperature": 0.951855,
+      "event_config": {
+        "smooth_windows": 5,
+        "min_event_seconds": 8.0,
+        "merge_gap_seconds": 1.0
+      },
+      "test_sensitivity": 0.5909090909090909,
+      "test_detected": 13,
+      "test_seizures": 22,
+      "test_false_alarms": 104,
+      "test_false_alarms_per_hour": 0.3167619885613726,
+      "test_detection_delay_median_seconds": 12.0,
+      "test_window_balanced_accuracy": 0.6969826620466212,
+      "test_window_accuracy": 0.9971403735106831,
+      "test_ece": 0.020953,
+      "uncalibrated_test_ece": 0.02222,
+      "best_epoch": 25,
+      "epochs_run": 55,
+      "per_patient": {
+        "chb01": {
+          "records": 42,
+          "hours": 40.5522,
+          "seizures": 7,
+          "detected": 1,
+          "sensitivity": 0.14285714285714285,
+          "predicted_events": 9,
+          "false_alarms": 8,
+          "false_alarms_per_hour": 0.19727648847850507
+        },
+        "chb04": {
+          "records": 42,
+          "hours": 156.065,
+          "seizures": 4,
+          "detected": 2,
+          "sensitivity": 0.5,
+          "predicted_events": 74,
+          "false_alarms": 72,
+          "false_alarms_per_hour": 0.46134623394098606
+        },
+        "chb09": {
+          "records": 19,
+          "hours": 67.8717,
+          "seizures": 4,
+          "detected": 4,
+          "sensitivity": 1.0,
+          "predicted_events": 19,
+          "false_alarms": 15,
+          "false_alarms_per_hour": 0.22100532868403608
+        },
+        "chb21": {
+          "records": 33,
+          "hours": 32.8303,
+          "seizures": 4,
+          "detected": 3,
+          "sensitivity": 0.75,
+          "predicted_events": 9,
+          "false_alarms": 6,
+          "false_alarms_per_hour": 0.182758124698576
+        },
+        "chb22": {
+          "records": 31,
+          "hours": 31.0031,
+          "seizures": 3,
+          "detected": 3,
+          "sensitivity": 1.0,
+          "predicted_events": 6,
+          "false_alarms": 3,
+          "false_alarms_per_hour": 0.09676465581349508
+        }
+      }
+    }
+  ],
+  "note": "Standard deviation is the sample standard deviation over seeds (ddof=1). The patient split is fixed across seeds. Test metrics come from held-out patients only."
+}

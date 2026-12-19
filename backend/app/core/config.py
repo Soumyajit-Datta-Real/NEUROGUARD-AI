@@ -2,6 +2,7 @@
 
 Values come from environment variables with the ``NEUROGUARD_`` prefix, or
 from ``backend/.env``. The defaults run on Windows with no server install.
+Render's ``DATABASE_URL`` is also accepted for ``database_url``.
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -31,7 +32,12 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
     environment: str = "development"
 
-    database_url: str = "sqlite:///./data/neuroguard.db"
+    # Render sets DATABASE_URL for its Postgres database. Accept it when the
+    # NEUROGUARD_ variable is not set.
+    database_url: str = Field(
+        default="sqlite:///./data/neuroguard.db",
+        validation_alias=AliasChoices("NEUROGUARD_DATABASE_URL", "DATABASE_URL"),
+    )
     cors_origins: Annotated[list[str], NoDecode] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
@@ -55,6 +61,16 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
+
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _normalize_database_url(cls, value: str) -> str:
+        """Use the psycopg 3 driver for Render-style Postgres URLs."""
+        url = value.strip()
+        for prefix in ("postgres://", "postgresql://", "postgresql+psycopg2://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url.removeprefix(prefix)
+        return url
 
     def resolve(self, path: Path) -> Path:
         """Make a stored path absolute, relative to the backend folder."""
